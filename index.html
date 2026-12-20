@@ -116,6 +116,13 @@ main{display:grid;grid-template-columns:minmax(0,440px) minmax(0,1fr);gap:32px;p
 .day h3{margin:0 0 8px;font-size:15px;color:var(--mute);font-weight:600;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .trip{background:var(--card);border-radius:14px;padding:12px 14px;margin-bottom:10px}
 .trip.on{outline:3px solid var(--pin)}
+.qe{background:var(--bg);border-radius:10px;padding:10px;margin:8px 0}
+.qe label{display:block;margin:4px 0;font-size:13px}
+.qe .qr{display:grid;grid-template-columns:minmax(0,1fr) 7.5em 7.5em;gap:8px;align-items:end;padding:6px 0;border-top:1px dashed var(--rule);font-size:14px}
+.qe .qr label{margin:0}
+.qe input{min-height:40px}
+@media(max-width:560px){.qe .qr{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.qe .qr span{grid-column:1/-1}}
+.tbtn button.on{background:var(--ink);color:var(--bg)}
 .trip h4{margin:0;font-size:18px;font-weight:800;line-height:1.2}
 .trip .sum{font-size:14px;color:var(--mute);margin:2px 0 8px}
 .lr{display:grid;grid-template-columns:6.2em minmax(0,1fr) auto;gap:8px;padding:5px 0;border-top:1px dashed var(--rule);font-size:15px;align-items:baseline}
@@ -760,6 +767,12 @@ function render(){
   const lb=LS.get('lastBackup');$('bkInfo').textContent=legs.length?(lb?'Ultimo backup scaricato: '+new Date(+lb).toLocaleDateString('it-IT')+'.':'Non hai ancora scaricato un backup: i dati stanno solo in questo browser.'):'';
 }
 function gmaps(t){return'https://www.google.com/maps/dir/'+[t.legs[0].from,...t.legs.map(l=>l.to)].map(s=>s.lat+','+s.lng).join('/')}
+let qe=null;
+function qeHTML(t){
+  return`<form class="qe" data-qf="${esc(t.id)}"><label>Data del viaggio<input type="date" name="date" value="${esc(t.date)}" required></label>
+  ${t.legs.map((l,i)=>`<div class="qr"><span><b style="color:${M[l.mode]?.col}">${esc(M[l.mode]?.name)}</b> ${esc(stopName(l.from))} → ${esc(stopName(l.to))}</span><label>Partenza<input type="time" name="dep${i}" value="${esc(l.dep||'')}"></label><label>Arrivo<input type="time" name="arr${i}" value="${esc(l.arr||'')}"></label></div>`).join('')}
+  <div class="act"><button class="go sm" type="submit">Salva data e orari</button><button class="sm" type="button" data-qx="1">Annulla</button></div></form>`;
+}
 function renderList(){
   const q=norm($('flt').value.trim());
   const ts=trips(yearLegs()).filter(t=>!q||norm([t.title,...t.legs.flatMap(l=>[l.from.name,l.to.name,l.note,l.line,M[l.mode]?.name])].join(' ')).includes(q));
@@ -770,11 +783,14 @@ function renderList(){
     return`<div class="trip${hl===t.id?' on':''}"><h4>${esc(t.title||stopName(f.from)+' → '+stopName(z.to))}</h4>
     <div class="sum">${fmtKm(km)} km${span?' · '+esc(span):''}${mn?' · '+fmtH(mn)+' in movimento':''} · ${t.legs.length} ${t.legs.length>1?'tratte':'tratta'}${f.src==='timeline'?' · da Google Timeline':''}</div>
     ${t.legs.map(l=>`<div class="lr"><span class="h">${esc(l.dep||'')}${l.arr?'–'+esc(l.arr):''}</span><span><span class="m" style="color:${M[l.mode]?.col}">${esc(M[l.mode]?.name||l.mode)}${l.line?' '+esc(l.line):''}</span> ${esc(stopName(l.from))} → ${esc(stopName(l.to))}${l.note?`<small>${esc(l.note)}</small>`:''}${l.manual?`<small>✏️ percorso modificato a mano</small>`:ALLOWED[l.mode]&&!num(l.gkm)?`<small>⚠ percorso non trovato da Google: linea dritta</small>`:''}${l.mode!=='aereo'?`<button class="sm pe" data-pe="${esc(l.id)}">✏️ Modifica percorso</button>`:''}</span><span class="k">${num(l.km)||num(l.gkm)||num(l.gpskm)||(l.manual&&num(l.pkm))?'':'~'}${fmtKm(legKm(l))} km</span></div>`).join('')}
-    <div class="tbtn"><button class="sm" data-show="${esc(t.id)}">Vedi sulla mappa</button><a class="sm" href="${esc(gmaps(t))}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;min-height:36px;padding:0 10px;border:1px solid var(--rule);border-radius:10px;font-size:14px;font-weight:600;text-decoration:none">Apri in Google Maps</a><button class="sm" data-rr="${esc(t.id)}">Ricalcola percorso</button><button class="sm" data-edit="${esc(t.id)}">Modifica</button><button class="sm" data-dup="${esc(t.id)}">Ripeti</button><button class="sm del" data-del="${esc(t.id)}">Elimina</button></div></div>`}).join('')}</div>`).join(''):`<div class="empty">${q?'Nessun risultato.':'Nessun viaggio in questo periodo ('+esc(perLabel())+').'}</div>`;
+    ${qe===t.id?qeHTML(t):''}
+    <div class="tbtn"><button class="sm${qe===t.id?' on':''}" data-qe="${esc(t.id)}">🕒 Data e orari</button><button class="sm" data-show="${esc(t.id)}">Vedi sulla mappa</button><a class="sm" href="${esc(gmaps(t))}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;min-height:36px;padding:0 10px;border:1px solid var(--rule);border-radius:10px;font-size:14px;font-weight:600;text-decoration:none">Apri in Google Maps</a><button class="sm" data-rr="${esc(t.id)}">Ricalcola percorso</button><button class="sm" data-edit="${esc(t.id)}">Modifica</button><button class="sm" data-dup="${esc(t.id)}">Ripeti</button><button class="sm del" data-del="${esc(t.id)}">Elimina</button></div></div>`}).join('')}</div>`).join(''):`<div class="empty">${q?'Nessun risultato.':'Nessun viaggio in questo periodo ('+esc(perLabel())+').'}</div>`;
   $('more').style.display=days.length>shownDays?'':'none';
 }
 $('list').addEventListener('click',async e=>{
-  const b=e.target.closest('[data-show],[data-edit],[data-dup],[data-del],[data-day],[data-rr],[data-pe]');if(!b)return;
+  const b=e.target.closest('[data-show],[data-edit],[data-dup],[data-del],[data-day],[data-rr],[data-pe],[data-qe],[data-qx]');if(!b)return;
+  if(b.dataset.qe){qe=qe===b.dataset.qe?null:b.dataset.qe;renderList();const f=document.querySelector('.qe input');f&&f.focus();return}
+  if(b.dataset.qx){qe=null;renderList();return}
   if(b.dataset.pe){startEdit(b.dataset.pe);return}
   if(b.dataset.rr){if(!gReady)return;b.disabled=true;b.textContent='Calcolo…';const[ok,n]=await rerouteTrip(b.dataset.rr);$('expMsg').textContent=`Percorso ricalcolato: ${ok} tratte su ${n} seguono la linea di Google.`;return}
   if(b.dataset.day){hl=null;dayHl=b.dataset.day;renderList();draw();fitLegs(legs.filter(l=>l.date===dayHl));$('box').scrollIntoView({behavior:'smooth',block:'start'});return}
@@ -789,6 +805,15 @@ $('list').addEventListener('click',async e=>{
     const ids=legs.filter(l=>l.trip===b.dataset.del).map(l=>l.id);
     for(const id of ids)await DB.del(id);legs=legs.filter(l=>!ids.includes(l.id));if(hl===b.dataset.del)hl=null;render();
   }
+});
+$('list').addEventListener('submit',async e=>{
+  const f=e.target.closest('[data-qf]');if(!f)return;e.preventDefault();
+  const id=f.dataset.qf,date=f.elements.date.value;if(!date)return;
+  const ls=legs.filter(l=>l.trip===id).sort((a,b)=>a.i-b.i);
+  ls.forEach((l,i)=>{l.date=date;l.dep=f.elements['dep'+i].value||'';l.arr=f.elements['arr'+i].value||''});
+  await DB.putMany(ls);qe=null;hl=id;ensureVisible(date);render();
+  $('expMsg').textContent=`Viaggio aggiornato: ${fmtD(date,{weekday:'long',day:'numeric',month:'long'})}.`;
+  const card=document.querySelector('.trip.on');card&&card.scrollIntoView({behavior:'smooth',block:'center'});
 });
 $('more').onclick=()=>{shownDays+=20;renderList()};
 $('flt').addEventListener('input',()=>{shownDays=20;renderList()});
