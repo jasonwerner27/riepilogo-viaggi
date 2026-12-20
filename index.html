@@ -183,7 +183,7 @@ main{display:grid;grid-template-columns:minmax(0,440px) minmax(0,1fr);gap:32px;p
   <button id="more" style="display:none">Mostra altri giorni</button>
   <div class="act">
     <button id="routeAll">Calcola con Google i percorsi mancanti</button>
-    <button id="routeRail">Ricalcola treni, tram e bus</button>
+    <button id="routeRail">Ricalcola tutti i percorsi</button>
     <button id="bk">Scarica backup</button>
     <button id="kml">Scarica KML</button>
     <button id="csvB">Scarica CSV</button>
@@ -292,6 +292,7 @@ $('fit').onclick=()=>{hl=null;dayHl=null;renderList();draw();fitLegs(yearLegs())
 
 /* ================= Google routes ================= */
 const VEH={treno:['RAIL','HEAVY_RAIL','COMMUTER_TRAIN','HIGH_SPEED_TRAIN','LONG_DISTANCE_TRAIN','METRO_RAIL','MONORAIL'],tram:['TRAM','LIGHT_RAIL'],metro:['SUBWAY','METRO_RAIL','LIGHT_RAIL'],bus:['BUS','INTERCITY_BUS','TROLLEYBUS','SHARE_TAXI']};
+const FOLLOW=m=>!!ALLOWED[m]||['piedi','auto','taxi','bici'].includes(m);
 const ALLOWED={treno:['TRAIN','RAIL'],tram:['LIGHT_RAIL'],metro:['SUBWAY'],bus:['BUS']};
 const vType=s=>String(s.transitDetails?.transitLine?.vehicle?.vehicleType||s.transitDetails?.transitLine?.vehicle?.type||'').toUpperCase();
 const isTransit=s=>String(s.travelMode).toUpperCase()==='TRANSIT'||!!s.transitDetails;
@@ -495,7 +496,7 @@ $('f').addEventListener('submit',async e=>{
   let prev=B.start;const docs=[];
   for(let i=0;i<ls.length;i++){const l=ls[i],from=clean(prev),to=clean(l.to);
     const d={id:trip+'_'+i,trip,i,date:B.date,title:B.title.trim(),mode:l.mode,from,to,dep:l.dep||'',arr:l.arr||'',km:num(l.km)?+l.km:null,est:est(l.mode,from,to),note:(l.note||'').trim(),created,src:B.src||null,gps:l.gps||null,gpskm:l.gpskm??null,path:l.path||null,gkm:l.gkm??null,line:l.line||''};
-    if(!d.path||(d.gps&&d.path===d.gps)){err.style.color='var(--mute)';err.textContent=`Chiedo a Google il percorso ${i+1} di ${ls.length}…`;const r=await gRoute(d);if(r)Object.assign(d,r);else if(d.gps)d.path=d.gps}
+    if(!d.path||(FOLLOW(d.mode)&&!num(d.gkm))){err.style.color='var(--mute)';err.textContent=`Chiedo a Google il percorso ${i+1} di ${ls.length}…`;const r=await gRoute(d);if(r)Object.assign(d,r);else if(d.gps)d.path=d.gps}
     docs.push(d);prev=l.to}
   try{
     await DB.putMany(docs);
@@ -564,7 +565,7 @@ $('yr').onchange=()=>{year=+$('yr').value;hl=null;dayHl=null;render();fitLegs(ye
 /* ================= route everything that has no Google path ================= */
 $('routeAll').onclick=async()=>{
   if(!gReady){$('expMsg').textContent='Serve la mappa di Google: inserisci la chiave API.';return}
-  const todo=yearLegs().filter(l=>!num(l.gkm)&&!['aereo','nave','altro'].includes(l.mode)&&!(l.mode==='piedi'&&l.gps));
+  const todo=yearLegs().filter(l=>!num(l.gkm)&&!['aereo','nave','altro'].includes(l.mode));
   if(!todo.length){$('expMsg').textContent='Tutte le tratte del '+year+' hanno già il percorso.';return}
   $('routeAll').disabled=true;let ok=0,n=0;
   for(const l of todo){n++;$('expMsg').textContent=`Chiedo a Google ${n} di ${todo.length}…`;const r=await gRoute(l);if(r){Object.assign(l,r);await DB.put(l);ok++}}
@@ -574,12 +575,12 @@ $('routeAll').onclick=async()=>{
 
 $('routeRail').onclick=async()=>{
   if(!gReady){$('expMsg').textContent='Serve la mappa di Google: inserisci la chiave API.';return}
-  const todo=yearLegs().filter(l=>ALLOWED[l.mode]);
-  if(!todo.length){$('expMsg').textContent='Nessuna tratta in treno, tram, metro o bus nel '+year+'.';return}
+  const todo=yearLegs().filter(l=>FOLLOW(l.mode));
+  if(!todo.length){$('expMsg').textContent='Nessuna tratta da calcolare nel '+year+'.';return}
   $('routeRail').disabled=true;let ok=0,n=0;
-  for(const l of todo){n++;$('expMsg').textContent=`Chiedo a Google ${n} di ${todo.length}…`;const r=await gRoute(l);if(r){Object.assign(l,r);ok++}else{l.path=l.gps||null;l.gkm=null;l.line=''}await DB.put(l)}
+  for(const l of todo){n++;$('expMsg').textContent=`Chiedo a Google ${n} di ${todo.length}…`;const r=await gRoute(l);if(r){Object.assign(l,r);ok++}else if(ALLOWED[l.mode]){l.path=l.gps||null;l.gkm=null;l.line=''}await DB.put(l)}
   $('routeRail').disabled=false;render();
-  $('expMsg').textContent=`Fatto: ${ok} tratte su ${todo.length} seguono la linea di Google.`+(ok<todo.length?' Per le altre Google non ha trovato quel mezzo tra le due fermate: controlla che partenza e arrivo siano le stazioni/fermate giuste.':'');
+  $('expMsg').textContent=`Fatto: ${ok} tratte su ${todo.length} seguono il percorso di Google.`+(ok<todo.length?' Le altre restano com’erano: per treni e tram Google non ha trovato quel mezzo tra le due fermate; per i giri che finiscono dove sono iniziati (o dove Google non calcola quel mezzo) resta il GPS.':'');
 };
 async function rerouteTrip(id){
   const ls=legs.filter(l=>l.trip===id&&!['aereo','nave','altro'].includes(l.mode));let ok=0;
@@ -638,14 +639,14 @@ $('tlGo').onclick=async()=>{
     const docs=[];
     for(let i=0;i<t.legs.length;i++){const l=t.legs[i];const from=await nameAt(l.P[0],l.P[1],PT.includes(l.mode)),to=await nameAt(l.Q[0],l.Q[1],i<t.legs.length-1&&PT.includes(t.legs[i+1].mode));
       const d={id:t.id+'_'+i,trip:t.id,i,date:t.date,title:'',mode:l.mode,from,to,dep:l.dep,arr:l.arr,km:null,gpskm:l.km,est:est(l.mode,from,to),note:'',created:Date.now(),gps:l.path,path:l.path,src:'timeline',gkm:null,line:''};
-      if(PT.includes(l.mode)){const r=await gRoute(d);if(r)Object.assign(d,r)}
+      if(FOLLOW(l.mode)){const r=await gRoute(d);if(r)Object.assign(d,r)}
       docs.push(d)}
     await DB.putMany(docs);
     for(const x of legs.filter(l=>l.trip===t.id&&l.i>=docs.length))await DB.del(x.id);
     legs=legs.filter(l=>l.trip!==t.id).concat(docs);n++;$('tlMsg').textContent=`Importati ${n} di ${todo.length}…`;
   }
   year=+todo[0].date.slice(0,4);render();fitLegs(yearLegs());tlReset();$('tlGo').disabled=false;
-  $('tlMsg').textContent=`Fatto: ${n} spostamenti importati. Treni, tram e bus seguono il percorso di Google; a piedi e in auto resta il GPS.`;
+  $('tlMsg').textContent=`Fatto: ${n} spostamenti importati. Tutte le tratte seguono il percorso di Google (dove Google non lo trova resta il GPS).`;
 };
 
 /* ================= backup ================= */
