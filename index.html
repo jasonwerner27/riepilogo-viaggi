@@ -183,6 +183,7 @@ main{display:grid;grid-template-columns:minmax(0,440px) minmax(0,1fr);gap:32px;p
   <button id="more" style="display:none">Mostra altri giorni</button>
   <div class="act">
     <button id="routeAll">Calcola con Google i percorsi mancanti</button>
+    <button id="routeRail">Ricalcola treni, tram e bus</button>
     <button id="bk">Scarica backup</button>
     <button id="kml">Scarica KML</button>
     <button id="csvB">Scarica CSV</button>
@@ -292,6 +293,24 @@ $('fit').onclick=()=>{hl=null;dayHl=null;renderList();draw();fitLegs(yearLegs())
 /* ================= Google routes ================= */
 const VEH={treno:['RAIL','HEAVY_RAIL','COMMUTER_TRAIN','HIGH_SPEED_TRAIN','LONG_DISTANCE_TRAIN','METRO_RAIL','MONORAIL'],tram:['TRAM','LIGHT_RAIL'],metro:['SUBWAY','METRO_RAIL','LIGHT_RAIL'],bus:['BUS','INTERCITY_BUS','TROLLEYBUS','SHARE_TAXI']};
 const ALLOWED={treno:['TRAIN','RAIL'],tram:['LIGHT_RAIL'],metro:['SUBWAY'],bus:['BUS']};
+const vType=s=>String(s.transitDetails?.transitLine?.vehicle?.vehicleType||s.transitDetails?.transitLine?.vehicle?.type||'').toUpperCase();
+const isTransit=s=>String(s.travelMode).toUpperCase()==='TRANSIT'||!!s.transitDetails;
+const toMs=t=>t==null?null:t instanceof Date?t.getTime():typeof t==='number'?t:Date.parse(t);
+// among Google's alternatives, keep the one that really uses this vehicle (train / tram / …), with few changes and leaving closest to your time
+function pickTransit(routes,mode,when){
+  let best=null,bs=-1e9;
+  for(const r of routes){
+    const steps=(r.legs||[]).flatMap(x=>x.steps||[]),T=steps.filter(isTransit);
+    const idx=steps.map((s,i)=>isTransit(s)&&VEH[mode].includes(vType(s))?i:-1).filter(i=>i>=0);
+    if(!idx.length)continue;
+    const match=idx.length,other=T.length-match;
+    const d0=toMs(steps[idx[0]].transitDetails?.departureTime);
+    const late=d0?Math.abs(d0-when.getTime())/60000:30;
+    const score=100-other*40-(match-1)*15-Math.min(late,240)*.3;
+    if(score>bs){bs=score;const seg=steps.slice(idx[0],idx[idx.length-1]+1);best={seg,lines:[...new Set(idx.map(i=>{const t=steps[i].transitDetails?.transitLine;return t?.shortName||t?.name||''}).filter(Boolean))]}}
+  }
+  return best;
+}
 const ll=p=>({lat:typeof p.lat==='function'?p.lat():p.lat,lng:typeof p.lng==='function'?p.lng():p.lng});
 function thin(pts){const out=[];for(const p of pts){const q=ll(p);if(!out.length||kmBetween(out[out.length-1],q)>.02)out.push(q)}const last=ll(pts[pts.length-1]);if(out.length&&(out[out.length-1].lat!==last.lat||out[out.length-1].lng!==last.lng))out.push(last);return out.map(p=>[+p.lng.toFixed(5),+p.lat.toFixed(5)])}
 function transitTime(date,dep){
@@ -308,18 +327,12 @@ async function gRoute(l){
   const base={origin:a,destination:b,fields:['path','distanceMeters','legs']};
   try{
     if(ALLOWED[l.mode]){
-      let res;
-      try{res=await Route.computeRoutes({...base,travelMode:'TRANSIT',departureTime:transitTime(l.date,l.dep),transitPreference:{allowedTransitModes:ALLOWED[l.mode]}})}
-      catch(e){res=await Route.computeRoutes({...base,travelMode:'TRANSIT',departureTime:transitTime(l.date,l.dep)})}
-      const r=res.routes?.[0];if(!r)return null;
-      const steps=(r.legs||[]).flatMap(x=>x.steps||[]);
-      const isT=s=>String(s.travelMode).toUpperCase()==='TRANSIT';
-      let idx=steps.map((s,i)=>isT(s)&&VEH[l.mode].includes(String(s.transitDetails?.transitLine?.vehicle?.type||'').toUpperCase())?i:-1).filter(i=>i>=0);
-      if(!idx.length)idx=steps.map((s,i)=>isT(s)?i:-1).filter(i=>i>=0);
-      if(!idx.length)return null;
-      const seg=steps.slice(idx[0],idx[idx.length-1]+1);
-      const pts=seg.flatMap(s=>s.path||[]);if(pts.length<2)return null;
-      const lines=[...new Set(seg.filter(isT).map(s=>{const t=s.transitDetails?.transitLine;return t?.nameShort||t?.name||''}).filter(Boolean))];
+      const when=transitTime(l.date,l.dep);
+      const ask=async pref=>{try{return(await Route.computeRoutes({...base,travelMode:'TRANSIT',departureTime:when,computeAlternativeRoutes:true,...(pref?{transitPreference:{allowedTransitModes:ALLOWED[l.mode],routingPreference:'FEWER_TRANSFERS'}}:{})})).routes||[]}catch(e){console.warn('transit',e);return[]}};
+      let best=pickTransit(await ask(true),l.mode,when);
+      if(!best)best=pickTransit(await ask(false),l.mode,when);
+      if(!best)return null;
+      const{seg,lines}=best;const pts=seg.flatMap(s=>s.path||[]);if(pts.length<2)return null;
       return{path:[[a.lng,a.lat],...thin(pts),[b.lng,b.lat]],gkm:Math.round(d3.sum(seg,s=>s.distanceMeters||0)/10)/100,line:lines.join(', ')};
     }
     const tm={auto:'DRIVING',taxi:'DRIVING',piedi:'WALKING',bici:'BICYCLING'}[l.mode];if(!tm)return null;
@@ -524,12 +537,13 @@ function renderList(){
     const span=f.dep&&z.arr?`${f.dep} – ${z.arr}`:'';
     return`<div class="trip${hl===t.id?' on':''}"><h4>${esc(t.title||stopName(f.from)+' → '+stopName(z.to))}</h4>
     <div class="sum">${fmtKm(km)} km${span?' · '+esc(span):''}${mn?' · '+fmtH(mn)+' in movimento':''} · ${t.legs.length} ${t.legs.length>1?'tratte':'tratta'}${f.src==='timeline'?' · da Google Timeline':''}</div>
-    ${t.legs.map(l=>`<div class="lr"><span class="h">${esc(l.dep||'')}${l.arr?'–'+esc(l.arr):''}</span><span><span class="m" style="color:${M[l.mode]?.col}">${esc(M[l.mode]?.name||l.mode)}${l.line?' '+esc(l.line):''}</span> ${esc(stopName(l.from))} → ${esc(stopName(l.to))}${l.note?`<small>${esc(l.note)}</small>`:''}</span><span class="k">${num(l.km)||num(l.gkm)||num(l.gpskm)?'':'~'}${fmtKm(legKm(l))} km</span></div>`).join('')}
-    <div class="tbtn"><button class="sm" data-show="${esc(t.id)}">Vedi sulla mappa</button><a class="sm" href="${esc(gmaps(t))}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;min-height:36px;padding:0 10px;border:1px solid var(--rule);border-radius:10px;font-size:14px;font-weight:600;text-decoration:none">Apri in Google Maps</a><button class="sm" data-edit="${esc(t.id)}">Modifica</button><button class="sm" data-dup="${esc(t.id)}">Ripeti</button><button class="sm del" data-del="${esc(t.id)}">Elimina</button></div></div>`}).join('')}</div>`).join(''):`<div class="empty">${q?'Nessun risultato.':'Nessun viaggio nel '+year+'.'}</div>`;
+    ${t.legs.map(l=>`<div class="lr"><span class="h">${esc(l.dep||'')}${l.arr?'–'+esc(l.arr):''}</span><span><span class="m" style="color:${M[l.mode]?.col}">${esc(M[l.mode]?.name||l.mode)}${l.line?' '+esc(l.line):''}</span> ${esc(stopName(l.from))} → ${esc(stopName(l.to))}${l.note?`<small>${esc(l.note)}</small>`:''}${ALLOWED[l.mode]&&!num(l.gkm)?`<small>⚠ percorso non trovato da Google: linea dritta</small>`:''}</span><span class="k">${num(l.km)||num(l.gkm)||num(l.gpskm)?'':'~'}${fmtKm(legKm(l))} km</span></div>`).join('')}
+    <div class="tbtn"><button class="sm" data-show="${esc(t.id)}">Vedi sulla mappa</button><a class="sm" href="${esc(gmaps(t))}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;min-height:36px;padding:0 10px;border:1px solid var(--rule);border-radius:10px;font-size:14px;font-weight:600;text-decoration:none">Apri in Google Maps</a><button class="sm" data-rr="${esc(t.id)}">Ricalcola percorso</button><button class="sm" data-edit="${esc(t.id)}">Modifica</button><button class="sm" data-dup="${esc(t.id)}">Ripeti</button><button class="sm del" data-del="${esc(t.id)}">Elimina</button></div></div>`}).join('')}</div>`).join(''):`<div class="empty">${q?'Nessun risultato.':'Nessun viaggio nel '+year+'.'}</div>`;
   $('more').style.display=days.length>shownDays?'':'none';
 }
 $('list').addEventListener('click',async e=>{
-  const b=e.target.closest('[data-show],[data-edit],[data-dup],[data-del],[data-day]');if(!b)return;
+  const b=e.target.closest('[data-show],[data-edit],[data-dup],[data-del],[data-day],[data-rr]');if(!b)return;
+  if(b.dataset.rr){if(!gReady)return;b.disabled=true;b.textContent='Calcolo…';const[ok,n]=await rerouteTrip(b.dataset.rr);$('expMsg').textContent=`Percorso ricalcolato: ${ok} tratte su ${n} seguono la linea di Google.`;return}
   if(b.dataset.day){hl=null;dayHl=b.dataset.day;renderList();draw();fitLegs(legs.filter(l=>l.date===dayHl));$('box').scrollIntoView({behavior:'smooth',block:'start'});return}
   if(b.dataset.show){dayHl=null;hl=b.dataset.show;renderList();draw();fitLegs(legs.filter(l=>l.trip===hl));$('box').scrollIntoView({behavior:'smooth',block:'start'});return}
   if(b.dataset.edit||b.dataset.dup){
@@ -557,6 +571,21 @@ $('routeAll').onclick=async()=>{
   $('routeAll').disabled=false;render();
   $('expMsg').textContent=`Fatto: ${ok} percorsi su ${todo.length} calcolati da Google.`+(ok<todo.length?' Per gli altri Google non ha trovato un collegamento con quel mezzo: restano come prima.':'');
 };
+
+$('routeRail').onclick=async()=>{
+  if(!gReady){$('expMsg').textContent='Serve la mappa di Google: inserisci la chiave API.';return}
+  const todo=yearLegs().filter(l=>ALLOWED[l.mode]);
+  if(!todo.length){$('expMsg').textContent='Nessuna tratta in treno, tram, metro o bus nel '+year+'.';return}
+  $('routeRail').disabled=true;let ok=0,n=0;
+  for(const l of todo){n++;$('expMsg').textContent=`Chiedo a Google ${n} di ${todo.length}…`;const r=await gRoute(l);if(r){Object.assign(l,r);ok++}else{l.path=l.gps||null;l.gkm=null;l.line=''}await DB.put(l)}
+  $('routeRail').disabled=false;render();
+  $('expMsg').textContent=`Fatto: ${ok} tratte su ${todo.length} seguono la linea di Google.`+(ok<todo.length?' Per le altre Google non ha trovato quel mezzo tra le due fermate: controlla che partenza e arrivo siano le stazioni/fermate giuste.':'');
+};
+async function rerouteTrip(id){
+  const ls=legs.filter(l=>l.trip===id&&!['aereo','nave','altro'].includes(l.mode));let ok=0;
+  for(const l of ls){const r=await gRoute(l);if(r){Object.assign(l,r);ok++}else if(ALLOWED[l.mode]){l.path=l.gps||null;l.gkm=null;l.line=''}await DB.put(l)}
+  render();hl=id;renderList();draw();fitLegs(legs.filter(l=>l.trip===id));return[ok,ls.length];
+}
 
 /* ================= Google Timeline import ================= */
 const TLM={walking:'piedi',running:'piedi',on_foot:'piedi','in passenger vehicle':'auto',in_passenger_vehicle:'auto','in vehicle':'auto',in_vehicle:'auto',motorcycling:'auto','in taxi':'taxi',in_taxi:'taxi','in tram':'tram',in_tram:'tram','in bus':'bus',in_bus:'bus','in train':'treno',in_train:'treno','in subway':'metro',in_subway:'metro',flying:'aereo','in ferry':'nave',in_ferry:'nave',cycling:'bici',sailing:'nave'};
