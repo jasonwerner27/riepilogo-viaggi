@@ -37,7 +37,24 @@ header{padding:calc(16px + env(safe-area-inset-top)) 0 14px}
 header .wrap{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:end;justify-content:space-between}
 h1{font-size:clamp(32px,6vw,52px)}
 h1 span{color:var(--pin)}
-#yr{width:auto;font-weight:800;margin-top:6px}
+h1 span{display:block;font-size:.55em;margin-top:4px}
+.per{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:4px 0 12px}
+.seg{display:flex;background:var(--card);border-radius:12px;padding:4px;gap:2px;flex-wrap:wrap}
+.seg button{border:0;background:none;min-height:40px;padding:0 12px}
+@media(max-width:480px){.seg button{padding:0 9px;font-size:15px}}
+.seg button.on{background:var(--ink);color:var(--bg)}
+.perin{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.perin input,.perin select{width:auto;font-weight:700}
+.perin button{min-width:44px;padding:0 10px;font-size:18px}
+#cal{max-width:520px;margin-bottom:16px}
+#cal .cg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+#cal .wd{font-size:12px;color:var(--mute);text-align:center;font-weight:600}
+#cal .d{min-height:48px;border-radius:8px;border:1px solid var(--rule);background:var(--bg);padding:2px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:14px;line-height:1.1}
+#cal .d small{font-size:11px;color:var(--mute);font-weight:400}
+#cal .d.has{background:var(--seen);font-weight:800}
+#cal .d.sel{outline:3px solid var(--pin);outline-offset:-1px}
+#cal .d.today{border-color:var(--ink)}
+#cal .d:disabled{visibility:hidden}
 .stats{display:flex;flex-wrap:wrap;gap:8px 28px}
 .stats b{display:block;font-size:30px;font-weight:800;line-height:1}
 .stats small{color:var(--mute);font-size:13px}
@@ -125,7 +142,6 @@ main{display:grid;grid-template-columns:minmax(0,440px) minmax(0,1fr);gap:32px;p
   <div class="wrap">
     <div>
       <h1>I miei viaggi <span id="yrT"></span></h1>
-      <select id="yr" aria-label="Anno"></select>
     </div>
     <div class="stats">
       <div><b id="sK">0</b><small>km totali</small></div>
@@ -136,7 +152,16 @@ main{display:grid;grid-template-columns:minmax(0,440px) minmax(0,1fr);gap:32px;p
     </div>
   </div>
 </header>
-<div class="wrap"><div id="modes"></div></div>
+<div class="wrap">
+  <div class="per">
+    <div class="seg" role="group" aria-label="Periodo">
+      <button type="button" data-k="all">Sempre</button><button type="button" data-k="year">Anno</button><button type="button" data-k="month">Mese</button><button type="button" data-k="range">Periodo</button><button type="button" data-k="day">Giorno</button>
+    </div>
+    <div class="perin" id="perIn"></div>
+  </div>
+  <div id="cal"></div>
+  <div id="modes"></div>
+</div>
 
 <div class="mapbox" id="box">
   <div id="map"></div>
@@ -161,7 +186,7 @@ main{display:grid;grid-template-columns:minmax(0,440px) minmax(0,1fr);gap:32px;p
   </div>
 </div>
 <div class="wrap">
-  <div class="mtools"><button class="sm" id="fit">Mostra tutto l'anno</button><button class="sm" id="sat">Mappa: satellite</button></div>
+  <div class="mtools"><button class="sm" id="fit">Mostra tutto il periodo</button><button class="sm" id="sat">Mappa: satellite</button></div>
   <div class="legend" id="legend"></div>
 </div>
 
@@ -207,7 +232,7 @@ main{display:grid;grid-template-columns:minmax(0,440px) minmax(0,1fr);gap:32px;p
     <div class="act" id="tlAct" style="display:none"><button class="go" id="tlGo">Importa i giorni scelti</button><button type="button" id="tlNo">Annulla</button></div>
   </div>
 
-  <h2>Km per mese</h2>
+  <h2 id="bkT">Km per mese</h2>
   <div class="months" id="months"></div>
   <div class="listhead"><h2 style="margin:0">Diario</h2><input id="flt" type="search" placeholder="Cerca nel diario" aria-label="Cerca nel diario"></div>
   <div id="list"><div class="empty">Caricamento…</div></div>
@@ -258,7 +283,7 @@ const DB=(()=>{let p;const open=()=>p||(p=new Promise((res,rej)=>{const r=indexe
   return{all:()=>tx('readonly',s=>s.getAll()),put:v=>tx('readwrite',s=>s.put(v)),del:id=>tx('readwrite',s=>s.delete(id)),putMany:vs=>tx('readwrite',s=>{vs.forEach(v=>s.put(v))})}})();
 try{navigator.storage?.persist?.()}catch(e){}
 
-let legs=[],year=null,shownDays=20,hl=null,dayHl=null;
+let legs=[],shownDays=20,hl=null,dayHl=null;
 let world=null,NUM=null,cityIdx=null;const cache={};
 
 /* ================= countries (for stats) ================= */
@@ -646,20 +671,74 @@ $('f').addEventListener('submit',async e=>{
     await DB.putMany(docs);
     for(const x of legs.filter(l=>l.trip===trip&&l.i>=docs.length))await DB.del(x.id);
     legs=legs.filter(l=>l.trip!==trip).concat(docs);
-    year=+B.date.slice(0,4);B=blank();B.date=docs[0].date;renderB();render();hl=trip;renderList();draw();fitLegs(docs);
+    B=blank();B.date=docs[0].date;renderB();ensureVisible(docs[0].date);render();hl=trip;renderList();draw();fitLegs(docs);
     err.style.color='var(--line)';err.textContent='Viaggio salvato ✓';setTimeout(()=>{err.textContent='';err.style.color=''},2500);
   }catch(x){err.style.color='';err.textContent='Non sono riuscito a salvare. Riprova.'}
   $('save').disabled=false;
 });
 
+/* ================= period: always / year / month / range / day ================= */
+const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+let P=null;
+function perDefault(){const y=legs.length?legs.map(l=>l.date).sort().pop():today();return{k:'year',y:+y.slice(0,4),m:y.slice(0,7),a:y.slice(0,8)+'01',b:y,d:y}}
+function inPer(d){switch(P.k){case'all':return true;case'year':return+d.slice(0,4)===P.y;case'month':return d.slice(0,7)===P.m;case'range':return d>=(P.a<=P.b?P.a:P.b)&&d<=(P.a<=P.b?P.b:P.a);case'day':return d===P.d}return true}
+const yearLegs=()=>legs.filter(l=>inPer(l.date));
+const fmtD=(s,o)=>pd(s).toLocaleDateString('it-IT',o);
+function perLabel(){switch(P.k){case'all':return'di sempre';case'year':return String(P.y);case'month':return fmtD(P.m+'-01',{month:'long',year:'numeric'});case'range':{const[a,b]=P.a<=P.b?[P.a,P.b]:[P.b,P.a];return fmtD(a,{day:'numeric',month:'short',...(a.slice(0,4)!==b.slice(0,4)?{year:'numeric'}:{})})+' – '+fmtD(b,{day:'numeric',month:'short',year:'numeric'})}case'day':return fmtD(P.d,{weekday:'long',day:'numeric',month:'long',year:'numeric'})}}
+function perFile(){return{all:'sempre',year:String(P.y),month:P.m,range:(P.a<=P.b?P.a+'_'+P.b:P.b+'_'+P.a),day:P.d}[P.k]}
+P=(()=>{try{return JSON.parse(LS.get('per'))}catch(e){return null}})()||perDefault();
+function savePer(){LS.set('per',JSON.stringify(P))}
+function setPer(ch){P={...P,...ch};savePer();hl=null;dayHl=null;shownDays=20;render();fitLegs(yearLegs())}
+// after saving or importing: make sure that date is visible
+function ensureVisible(d){if(!inPer(d))setPer({k:P.k==='day'?'day':P.k==='month'?'month':'year',y:+d.slice(0,4),m:d.slice(0,7),d})}
+function step(dir){
+  if(P.k==='year')setPer({y:P.y+dir});
+  else if(P.k==='month'){const[y,m]=P.m.split('-').map(Number);const d=new Date(y,m-1+dir,1);setPer({m:ymd(d).slice(0,7)})}
+  else if(P.k==='day'){const d=pd(P.d);d.setDate(d.getDate()+dir);setPer({d:ymd(d),m:ymd(d).slice(0,7)})}
+}
+function renderPer(){
+  document.querySelectorAll('.seg button').forEach(b=>b.classList.toggle('on',b.dataset.k===P.k));
+  const ys=new Set(legs.map(l=>+l.date.slice(0,4)));const cy=+today().slice(0,4);ys.add(cy);ys.add(P.y);
+  const arrows=(inner)=>`<button type="button" class="sm" data-st="-1" aria-label="Precedente">‹</button>${inner}<button type="button" class="sm" data-st="1" aria-label="Successivo">›</button>`;
+  const h={all:'',year:arrows(`<select id="pY" aria-label="Anno">${[...ys].sort((a,b)=>b-a).map(y=>`<option${y===P.y?' selected':''}>${y}</option>`).join('')}</select>`),
+    month:arrows(`<input type="month" id="pM" value="${P.m}" aria-label="Mese">`),
+    range:`<input type="date" id="pA" value="${P.a}" aria-label="Dal"> – <input type="date" id="pB" value="${P.b}" aria-label="Al">`,
+    day:arrows(`<input type="date" id="pD" value="${P.d}" aria-label="Giorno">`)}[P.k];
+  if($('perIn').dataset.k!==P.k||P.k==='year'){$('perIn').innerHTML=h;$('perIn').dataset.k=P.k}
+  else{const set=(id,v)=>{const e=$(id);if(e&&e.value!==v)e.value=v};set('pM',P.m);set('pA',P.a);set('pB',P.b);set('pD',P.d)}
+  $('yrT').textContent=perLabel();
+  renderCal();
+}
+// month calendar: days with trips are coloured, tap a day to see it
+function renderCal(){
+  if(!['month','day','range'].includes(P.k)){$('cal').innerHTML='';return}
+  const mo=P.k==='month'?P.m:P.k==='day'?P.d.slice(0,7):(P.b||P.a).slice(0,7);
+  const[y,m]=mo.split('-').map(Number),first=new Date(y,m-1,1),n=new Date(y,m,0).getDate(),off=(first.getDay()+6)%7;
+  const km=d3.rollup(legs.filter(l=>l.date.slice(0,7)===mo),v=>d3.sum(v,legKm),l=>l.date);
+  const wd=['lun','mar','mer','gio','ven','sab','dom'].map(w=>`<div class="wd">${w}</div>`).join('');
+  let cells='';for(let i=0;i<off;i++)cells+='<button class="d" disabled></button>';
+  for(let d=1;d<=n;d++){const ds=mo+'-'+String(d).padStart(2,'0'),k=km.get(ds);
+    cells+=`<button type="button" class="d${k?' has':''}${(P.k==='day'&&P.d===ds)||(P.k==='range'&&inPer(ds))?' sel':''}${ds===today()?' today':''}" data-cd="${ds}" aria-label="${esc(fmtD(ds,{day:'numeric',month:'long'}))}${k?', '+fmtKm(k)+' km':''}">${d}${k?`<small>${fmtKm(k)} km</small>`:''}</button>`}
+  $('cal').innerHTML=(P.k==='range'?'':`<div class="note" style="margin:0 0 6px">${esc(fmtD(mo+'-01',{month:'long',year:'numeric'}))} · tocca un giorno per vederlo</div>`)+`<div class="cg">${wd}${cells}</div>`;
+}
+document.querySelector('.seg').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;
+  const k=b.dataset.k,ch={k};
+  if(k==='day'&&P.k==='month'&&!P.d.startsWith(P.m))ch.d=P.m+'-01';
+  if(k==='month'&&P.k==='day')ch.m=P.d.slice(0,7);
+  if(k==='range'&&P.k==='month'){ch.a=P.m+'-01';const[y,m]=P.m.split('-').map(Number);ch.b=ymd(new Date(y,m,0))}
+  setPer(ch)});
+$('perIn').addEventListener('click',e=>{const b=e.target.closest('[data-st]');if(b)step(+b.dataset.st)});
+$('perIn').addEventListener('change',e=>{const t=e.target;
+  if(t.id==='pY')setPer({y:+t.value});else if(t.id==='pM'&&t.value)setPer({m:t.value});
+  else if(t.id==='pA'&&t.value)setPer({a:t.value});else if(t.id==='pB'&&t.value)setPer({b:t.value});else if(t.id==='pD'&&t.value)setPer({d:t.value,m:t.value.slice(0,7)})});
+$('cal').addEventListener('click',e=>{const b=e.target.closest('[data-cd]');if(!b)return;const d=b.dataset.cd;
+  if(P.k==='range'){if(P._pick){setPer({b:d,_pick:false})}else setPer({a:d,b:d,_pick:true})}else setPer({k:'day',d,m:d.slice(0,7)})});
+
 /* ================= stats + diary ================= */
-const yearLegs=()=>legs.filter(l=>+l.date.slice(0,4)===year);
 const trips=l=>d3.groups(l,x=>x.trip).map(([id,ls])=>{ls.sort((a,b)=>a.i-b.i);return{id,date:ls[0].date,title:ls[0].title,legs:ls,created:ls[0].created||0}});
 function render(){
-  const ys=new Set(legs.map(l=>+l.date.slice(0,4)));const cy=+today().slice(0,4);ys.add(cy);ys.add(cy+1);
-  if(year==null)year=legs.length?Math.max(...legs.map(l=>+l.date.slice(0,4))):cy;ys.add(year);
-  $('yr').innerHTML=[...ys].sort((a,b)=>b-a).map(y=>`<option${y===year?' selected':''}>${y}</option>`).join('');
-  $('yrT').textContent=year;
+  if(!P||!P.k){P=perDefault();savePer()}
+  renderPer();
   const l=yearLegs();
   $('sK').textContent=fmtKm(d3.sum(l,legKm));$('sH').textContent=Math.round(d3.sum(l,legMin)/60);
   $('sV').textContent=new Set(l.map(x=>x.trip)).size;$('sL').textContent=l.length;
@@ -667,8 +746,16 @@ function render(){
   const per=d3.rollups(l,v=>({km:d3.sum(v,legKm),mn:d3.sum(v,legMin),n:v.length}),x=>x.mode).sort((a,b)=>b[1].km-a[1].km);
   const mx=per[0]?.[1].km||1;
   $('modes').innerHTML=per.length?per.map(([m,v])=>`<div class="mbar"><span>${esc(M[m]?.name||m)}</span><i style="width:${v.km/mx*100}%;background:${M[m]?.col||'#888'}"></i><span>${fmtKm(v.km)} km <small>· ${v.mn?fmtH(v.mn):v.n+' tratte'}</small></span></div>`).join(''):`<div class="empty">Qui vedrai i km per mezzo: treno, aereo, auto, bus, a piedi…</div>`;
-  const mk=Array.from({length:12},(_,i)=>d3.sum(l.filter(x=>+x.date.slice(5,7)===i+1),legKm)),mm=Math.max(1,...mk);
-  $('months').innerHTML=mk.map((k,i)=>`<div class="mbar"><span>${new Date(2000,i,1).toLocaleDateString('it-IT',{month:'long'})}</span><i style="width:${k/mm*100}%;background:var(--line)"></i><span>${fmtKm(k)} km</span></div>`).join('');
+  let bk=[],title='Km per mese';
+  if(P.k==='all'){title='Km per anno';const ys=[...new Set(legs.map(x=>x.date.slice(0,4)))].sort();bk=ys.map(y=>[y,d3.sum(l.filter(x=>x.date.startsWith(y)),legKm)])}
+  else if(P.k==='year')bk=Array.from({length:12},(_,i)=>[new Date(2000,i,1).toLocaleDateString('it-IT',{month:'long'}),d3.sum(l.filter(x=>+x.date.slice(5,7)===i+1),legKm)]);
+  else if(P.k==='day'){title='Km per viaggio';bk=trips(l).map(t=>[(t.legs[0].dep?t.legs[0].dep+' ':'')+(t.title||stopName(t.legs[0].from)+' → '+stopName(t.legs[t.legs.length-1].to)),d3.sum(t.legs,legKm)])}
+  else{const[a,b]=P.k==='month'?[P.m+'-01',ymd(new Date(+P.m.slice(0,4),+P.m.slice(5,7),0))]:(P.a<=P.b?[P.a,P.b]:[P.b,P.a]);
+    const days=Math.round((pd(b)-pd(a))/864e5)+1;
+    if(days<=62){title='Km per giorno';for(let d=pd(a);ymd(d)<=b;d.setDate(d.getDate()+1)){const ds=ymd(d);bk.push([fmtD(ds,{weekday:'short',day:'numeric',month:'short'}),d3.sum(l.filter(x=>x.date===ds),legKm)])}}
+    else{const ms=[...new Set(l.map(x=>x.date.slice(0,7)))].sort();bk=ms.map(m=>[fmtD(m+'-01',{month:'long',year:'numeric'}),d3.sum(l.filter(x=>x.date.startsWith(m)),legKm)])}}
+  const mm=Math.max(1,...bk.map(x=>x[1]));$('bkT').textContent=title;
+  $('months').innerHTML=bk.length?bk.map(([n,k])=>`<div class="mbar"><span title="${esc(n)}" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(n)}</span><i style="width:${k/mm*100}%;background:var(--line)"></i><span>${fmtKm(k)} km</span></div>`).join(''):'<div class="empty">Nessun viaggio in questo periodo.</div>';
   renderList();draw();
   const lb=LS.get('lastBackup');$('bkInfo').textContent=legs.length?(lb?'Ultimo backup scaricato: '+new Date(+lb).toLocaleDateString('it-IT')+'.':'Non hai ancora scaricato un backup: i dati stanno solo in questo browser.'):'';
 }
@@ -683,7 +770,7 @@ function renderList(){
     return`<div class="trip${hl===t.id?' on':''}"><h4>${esc(t.title||stopName(f.from)+' → '+stopName(z.to))}</h4>
     <div class="sum">${fmtKm(km)} km${span?' · '+esc(span):''}${mn?' · '+fmtH(mn)+' in movimento':''} · ${t.legs.length} ${t.legs.length>1?'tratte':'tratta'}${f.src==='timeline'?' · da Google Timeline':''}</div>
     ${t.legs.map(l=>`<div class="lr"><span class="h">${esc(l.dep||'')}${l.arr?'–'+esc(l.arr):''}</span><span><span class="m" style="color:${M[l.mode]?.col}">${esc(M[l.mode]?.name||l.mode)}${l.line?' '+esc(l.line):''}</span> ${esc(stopName(l.from))} → ${esc(stopName(l.to))}${l.note?`<small>${esc(l.note)}</small>`:''}${l.manual?`<small>✏️ percorso modificato a mano</small>`:ALLOWED[l.mode]&&!num(l.gkm)?`<small>⚠ percorso non trovato da Google: linea dritta</small>`:''}${l.mode!=='aereo'?`<button class="sm pe" data-pe="${esc(l.id)}">✏️ Modifica percorso</button>`:''}</span><span class="k">${num(l.km)||num(l.gkm)||num(l.gpskm)||(l.manual&&num(l.pkm))?'':'~'}${fmtKm(legKm(l))} km</span></div>`).join('')}
-    <div class="tbtn"><button class="sm" data-show="${esc(t.id)}">Vedi sulla mappa</button><a class="sm" href="${esc(gmaps(t))}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;min-height:36px;padding:0 10px;border:1px solid var(--rule);border-radius:10px;font-size:14px;font-weight:600;text-decoration:none">Apri in Google Maps</a><button class="sm" data-rr="${esc(t.id)}">Ricalcola percorso</button><button class="sm" data-edit="${esc(t.id)}">Modifica</button><button class="sm" data-dup="${esc(t.id)}">Ripeti</button><button class="sm del" data-del="${esc(t.id)}">Elimina</button></div></div>`}).join('')}</div>`).join(''):`<div class="empty">${q?'Nessun risultato.':'Nessun viaggio nel '+year+'.'}</div>`;
+    <div class="tbtn"><button class="sm" data-show="${esc(t.id)}">Vedi sulla mappa</button><a class="sm" href="${esc(gmaps(t))}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;min-height:36px;padding:0 10px;border:1px solid var(--rule);border-radius:10px;font-size:14px;font-weight:600;text-decoration:none">Apri in Google Maps</a><button class="sm" data-rr="${esc(t.id)}">Ricalcola percorso</button><button class="sm" data-edit="${esc(t.id)}">Modifica</button><button class="sm" data-dup="${esc(t.id)}">Ripeti</button><button class="sm del" data-del="${esc(t.id)}">Elimina</button></div></div>`}).join('')}</div>`).join(''):`<div class="empty">${q?'Nessun risultato.':'Nessun viaggio in questo periodo ('+esc(perLabel())+').'}</div>`;
   $('more').style.display=days.length>shownDays?'':'none';
 }
 $('list').addEventListener('click',async e=>{
@@ -705,13 +792,12 @@ $('list').addEventListener('click',async e=>{
 });
 $('more').onclick=()=>{shownDays+=20;renderList()};
 $('flt').addEventListener('input',()=>{shownDays=20;renderList()});
-$('yr').onchange=()=>{year=+$('yr').value;hl=null;dayHl=null;render();fitLegs(yearLegs())};
 
 /* ================= route everything that has no Google path ================= */
 $('routeAll').onclick=async()=>{
   if(!gReady){$('expMsg').textContent='Serve la mappa di Google: inserisci la chiave API.';return}
   const todo=yearLegs().filter(l=>!num(l.gkm)&&!l.manual&&!['aereo','nave','altro'].includes(l.mode));
-  if(!todo.length){$('expMsg').textContent='Tutte le tratte del '+year+' hanno già il percorso.';return}
+  if(!todo.length){$('expMsg').textContent='Tutte le tratte di questo periodo hanno già il percorso.';return}
   $('routeAll').disabled=true;let ok=0,n=0;
   for(const l of todo){n++;$('expMsg').textContent=`Chiedo a Google ${n} di ${todo.length}…`;const r=await gRoute(l);if(r){Object.assign(l,r);await DB.put(l);ok++}}
   $('routeAll').disabled=false;render();
@@ -721,7 +807,7 @@ $('routeAll').onclick=async()=>{
 $('routeRail').onclick=async()=>{
   if(!gReady){$('expMsg').textContent='Serve la mappa di Google: inserisci la chiave API.';return}
   const todo=yearLegs().filter(l=>FOLLOW(l.mode)&&!l.manual);
-  if(!todo.length){$('expMsg').textContent='Nessuna tratta da calcolare nel '+year+'.';return}
+  if(!todo.length){$('expMsg').textContent='Nessuna tratta da calcolare in questo periodo.';return}
   $('routeRail').disabled=true;let ok=0,n=0;
   for(const l of todo){n++;$('expMsg').textContent=`Chiedo a Google ${n} di ${todo.length}…`;const r=await gRoute(l);if(r){Object.assign(l,r);ok++}else if(ALLOWED[l.mode]){l.path=l.gps||null;l.gkm=null;l.line=''}await DB.put(l)}
   $('routeRail').disabled=false;render();
@@ -790,7 +876,7 @@ $('tlGo').onclick=async()=>{
     for(const x of legs.filter(l=>l.trip===t.id&&l.i>=docs.length))await DB.del(x.id);
     legs=legs.filter(l=>l.trip!==t.id).concat(docs);n++;$('tlMsg').textContent=`Importati ${n} di ${todo.length}…`;
   }
-  year=+todo[0].date.slice(0,4);render();fitLegs(yearLegs());tlReset();$('tlGo').disabled=false;
+  ensureVisible(todo[0].date);render();fitLegs(yearLegs());tlReset();$('tlGo').disabled=false;
   $('tlMsg').textContent=`Fatto: ${n} spostamenti importati. Tutte le tratte seguono il percorso di Google (dove Google non lo trova resta il GPS).`;
 };
 
@@ -805,7 +891,7 @@ $('bkf').addEventListener('change',async()=>{
       if(x.routed){x.path=x.gps||null;delete x.routed}
       return x});
     if(!ok.length)throw 0;
-    await DB.putMany(ok);legs=(await DB.all());year=null;render();fitLegs(yearLegs());
+    await DB.putMany(ok);legs=(await DB.all());if(!legs.some(l=>inPer(l.date)))P=perDefault(),savePer();render();fitLegs(yearLegs());
     $('tlMsg').textContent=`Backup importato: ${ok.length} tratte. Premi “Calcola con Google i percorsi mancanti” per avere i percorsi di Google.`;
   }catch(e){$('tlMsg').textContent='Questo file non è un backup valido.'}
   $('bkf').value='';
@@ -815,19 +901,19 @@ $('bk').onclick=()=>{download('viaggi-backup-'+today()+'.json',JSON.stringify({a
 const sorted=()=>[...yearLegs()].sort((a,b)=>a.date.localeCompare(b.date)||(a.dep||'').localeCompare(b.dep||'')||a.created-b.created||a.i-b.i);
 $('csvB').onclick=()=>{
   const rows=[['data','viaggio','tratta','mezzo','linea','da','a','partenza','arrivo','minuti','km','fonte km','nota','da_lat','da_lng','a_lat','a_lng']].concat(sorted().map(l=>[l.date,l.title,l.i+1,M[l.mode]?.name||l.mode,l.line||'',l.from.name,l.to.name,l.dep,l.arr,legMin(l)||'',legKm(l),num(l.km)?'tu':num(l.gkm)?'Google':num(l.gpskm)?'GPS':'stima',l.note,l.from.lat,l.from.lng,l.to.lat,l.to.lng]));
-  download('viaggi-'+year+'.csv','\ufeff'+rows.map(r=>r.map(v=>{v=String(v??'');return/[",\n;]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(',')).join('\n'),'text/csv');
+  download('viaggi-'+perFile()+'.csv','\ufeff'+rows.map(r=>r.map(v=>{v=String(v??'');return/[",\n;]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(',')).join('\n'),'text/csv');
 };
 $('kml').onclick=()=>{
   const x=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
   const kc=h=>'ff'+h.slice(5,7)+h.slice(3,5)+h.slice(1,3),ls=sorted();
   const styles=MODES.map(m=>`<Style id="${m[0]}"><LineStyle><color>${kc(m[2])}</color><width>4</width></LineStyle></Style>`).join('');
   const body=d3.groups(ls,l=>l.trip).map(([id,tl])=>`<Folder><name>${x(pd(tl[0].date).toLocaleDateString('it-IT'))} ${x(tl[0].title||tl[0].from.name+' → '+tl[tl.length-1].to.name)}</name>${tl.map(l=>{const c=hasPath(l)?l.path:[[l.from.lng,l.from.lat],[l.to.lng,l.to.lat]];return`<Placemark><name>${x(M[l.mode]?.name)}${l.line?' '+x(l.line):''}: ${x(l.from.name)} → ${x(l.to.name)}</name><description>${x([l.dep&&l.arr?l.dep+'–'+l.arr:'',fmtKm(legKm(l))+' km',l.note].filter(Boolean).join(' · '))}</description><styleUrl>#${l.mode}</styleUrl><LineString><tessellate>1</tessellate><coordinates>${c.map(p=>p[0]+','+p[1]+',0').join(' ')}</coordinates></LineString></Placemark>`}).join('')}</Folder>`).join('');
-  download('viaggi-'+year+'.kml',`<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>I miei viaggi ${year}</name>${styles}${body}</Document></kml>`,'application/vnd.google-earth.kml+xml');
+  download('viaggi-'+perFile()+'.kml',`<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>I miei viaggi ${perLabel()}</name>${styles}${body}</Document></kml>`,'application/vnd.google-earth.kml+xml');
 };
 
 /* ================= start ================= */
 renderB();
-DB.all().then(a=>{legs=a||[];render();fitLegs(yearLegs())}).catch(()=>{$('list').innerHTML='<div class="empty">Questo browser non permette di salvare dati (forse sei in navigazione privata).</div>'});
+DB.all().then(a=>{legs=a||[];if(!LS.get('per')){P=perDefault();savePer()}render();fitLegs(yearLegs())}).catch(()=>{$('list').innerHTML='<div class="empty">Questo browser non permette di salvare dati (forse sei in navigazione privata).</div>'});
 loadGoogle();
 }
 </script>
