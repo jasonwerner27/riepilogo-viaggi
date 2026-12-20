@@ -54,6 +54,14 @@ h1 span{color:var(--pin)}
 #edBar{position:absolute;left:8px;right:8px;top:8px;z-index:3;background:var(--bg);color:var(--ink);border-radius:12px;padding:10px 12px;box-shadow:0 6px 24px #0006;display:none;font-size:14px}
 #edBar #edTitle{font-weight:800;font-size:15px}
 #edBar #edHelp{color:var(--mute);margin:2px 0 8px}
+#edBar .edn{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;margin-bottom:6px}
+#edBar .edn label{display:flex;align-items:center;gap:6px;margin:0}
+#edBar .edn input{min-height:36px;padding:4px 8px;font-size:15px}
+#edBar .pin{flex:none;width:24px;height:24px;border-radius:50%;color:#fff;font-weight:800;display:grid;place-items:center;font-size:13px}
+#edBar .pin.a{background:#1a9e4b}#edBar .pin.b{background:#d93025}
+#edBar .eda{display:flex;gap:8px;align-items:center;margin:0 0 8px;color:var(--ink);font-weight:400;font-size:14px}
+#edBar .eda input{width:18px;min-height:18px}
+@media(max-width:600px){#edBar .edn{grid-template-columns:minmax(0,1fr)}}
 #edBar .edb{display:flex;flex-wrap:wrap;gap:6px}
 #edBar button.on{background:var(--ink);color:var(--bg)}
 .lr .pe{min-height:30px;font-size:13px;padding:0 8px;margin-top:4px}
@@ -137,6 +145,11 @@ main{display:grid;grid-template-columns:minmax(0,440px) minmax(0,1fr);gap:32px;p
   <div id="edBar">
     <div id="edTitle"></div>
     <div id="edHelp"></div>
+    <div class="edn">
+      <label><span class="pin a">A</span><input id="edNameA" aria-label="Nome della partenza" placeholder="Nome della partenza"></label>
+      <label><span class="pin b">B</span><input id="edNameB" aria-label="Nome dell'arrivo" placeholder="Nome dell'arrivo"></label>
+    </div>
+    <label class="eda"><input type="checkbox" id="edAll"> Sposta questi punti anche negli altri viaggi che li usano</label>
     <div class="edb">
       <button type="button" class="sm" id="edVia">+ Passa da qui</button>
       <button type="button" class="sm" id="edDraw">Disegna da capo</button>
@@ -319,14 +332,15 @@ function edSetPath(arr,record=true){
   if(record)ED.hist.push(edPathArr());
   ED.lock=true;ED.poly.setPath(arr.map(c=>({lat:c[1],lng:c[0]})));ED.lock=false;edWatch();
 }
-function edWatch(){const p=ED.poly.getPath();for(const ev of['set_at','insert_at','remove_at'])G.event.addListener(p,ev,()=>{if(ED.lock)return;ED.hist.push(ED.last);ED.last=edPathArr();ED.dirty=true;ED.google=false;edInfo()});ED.last=edPathArr()}
+function edWatch(){const p=ED.poly.getPath();for(const ev of['set_at','insert_at','remove_at'])G.event.addListener(p,ev,()=>{if(ED.lock)return;ED.hist.push(ED.last);ED.last=edPathArr();ED.dirty=true;ED.google=false;ED.hand=true;edInfo()});ED.last=edPathArr()}
+const edLeg=()=>({...ED.l,from:ED.A,to:ED.B});
 function edLen(arr){let k=0;for(let i=1;i<arr.length;i++)k+=kmBetween({lat:arr[i-1][1],lng:arr[i-1][0]},{lat:arr[i][1],lng:arr[i][0]});return k}
 function edInfo(){
   const arr=edPathArr();
-  $('edTitle').textContent=`✏️ ${M[ED.l.mode]?.name}: ${stopName(ED.l.from)} → ${stopName(ED.l.to)} · ${fmtKm(edLen(arr))} km`;
+  $('edTitle').textContent=`✏️ ${M[ED.l.mode]?.name} · ${fmtKm(edLen(arr))} km`;
   $('edHelp').textContent=ED.mode==='via'?'Tocca la mappa dove sei passato: Google ridisegna la strada passando da lì. Trascina le bandierine per spostarle, toccale per toglierle.'
     :ED.mode==='draw'?'Tocca la mappa punto dopo punto lungo la strada che hai fatto, dalla partenza verso l’arrivo.'
-    :'Trascina i pallini per spostare la linea; trascina i pallini piccoli a metà per aggiungere una curva; tocca un pallino per toglierlo.';
+    :'Trascina A (partenza) e B (arrivo) nel punto esatto. Trascina i pallini per spostare la linea, quelli piccoli a metà per aggiungere una curva; tocca un pallino per toglierlo.';
   $('edVia').classList.toggle('on',ED.mode==='via');$('edDraw').classList.toggle('on',ED.mode==='draw');
   $('edVia').style.display=ROUTABLE(ED.l.mode)?'':'none';
   $('edUndo').disabled=!ED.hist.length;
@@ -335,17 +349,33 @@ function startEdit(id){
   const l=legs.find(x=>x.id===id);if(!l)return;
   if(!map){$('expMsg').textContent='Per modificare i percorsi serve la mappa di Google: inserisci la chiave API.';return}
   if(ED)endEdit();
-  ED={l,hist:[],dirty:false,google:false,mode:null,vias:[],viaM:[]};
+  ED={l,hist:[],dirty:false,google:false,mode:null,vias:[],viaM:[],A:{...l.from},B:{...l.to},hand:!!l.manual&&!(l.vias&&l.vias.length),typed:{}};
   hl=l.trip;dayHl=null;renderList();draw();
   const arr=hasPath(l)?l.path:[[l.from.lng,l.from.lat],[l.to.lng,l.to.lat]];
   ED.poly=new G.Polyline({path:arr.map(c=>({lat:c[1],lng:c[0]})),editable:true,strokeColor:M[l.mode]?.col||'#fff',strokeWeight:5,zIndex:10,map});
   ED.poly.addListener('click',e=>{if(e.vertex!=null&&ED.poly.getPath().getLength()>2)ED.poly.getPath().removeAt(e.vertex)});
   edWatch();
   for(const v of(l.vias||[]))edAddVia(v,false);
+  $('edNameA').value=ED.A.name||'';$('edNameB').value=ED.B.name||'';$('edAll').checked=false;
+  ED.mA=edEnd('A');ED.mB=edEnd('B');
   $('edBar').style.display='block';edInfo();
   fitLegs([l]);$('box').scrollIntoView({behavior:'smooth',block:'start'});
 }
-function endEdit(){if(!ED)return;ED.poly.setMap(null);ED.viaM.forEach(m=>m.setMap(null));ED=null;$('edBar').style.display='none';draw()}
+function endEdit(){if(!ED)return;ED.poly.setMap(null);ED.viaM.forEach(m=>m.setMap(null));ED.mA?.setMap(null);ED.mB?.setMap(null);ED=null;$('edBar').style.display='none';draw()}
+// draggable start (A) and end (B)
+function edEnd(k){
+  const P=ED[k],m=new G.Marker({position:{lat:P.lat,lng:P.lng},map,draggable:true,zIndex:12,label:{text:k,color:'#fff',fontWeight:'800'},icon:{path:G.SymbolPath.CIRCLE,scale:13,fillColor:k==='A'?'#1a9e4b':'#d93025',fillOpacity:1,strokeColor:'#fff',strokeWeight:3}});
+  m.addListener('dragend',async e=>{
+    const lat=+e.latLng.lat().toFixed(6),lng=+e.latLng.lng().toFixed(6);
+    ED[k]={...ED[k],lat,lng,t:'p',cc:ccOf(lat,lng)||ED[k].cc};ED.moved=true;
+    // suggest the station / stop that is right there, unless you typed a name yourself
+    if(!ED.typed[k]){const n=await nameAt(lat,lng,true);if(n.t!=='p'){ED[k].name=n.name;ED[k].t=n.t;ED[k].sub=n.sub;$('edName'+k).value=n.name}}
+    if(!ED.hand&&ED.l.mode!=='aereo'){await edRouteVia();return}
+    const arr=edPathArr();if(k==='A')arr[0]=[lng,lat];else arr[arr.length-1]=[lng,lat];edSetPath(arr);ED.dirty=true;ED.google=false;edInfo();
+  });
+  return m;
+}
+for(const k of['A','B'])$('edName'+k).addEventListener('input',e=>{if(!ED)return;ED.typed[k]=true;ED[k]={...ED[k],name:e.target.value};ED.moved=true});
 function edAddVia(v,route=true){
   const m=new G.Marker({position:{lat:v[1],lng:v[0]},map,draggable:true,zIndex:11,label:{text:String(ED.vias.length+1),color:'#fff',fontWeight:'700'},icon:{path:G.SymbolPath.CIRCLE,scale:11,fillColor:'#d6127e',fillOpacity:1,strokeColor:'#fff',strokeWeight:2}});
   ED.vias.push(v);ED.viaM.push(m);
@@ -355,32 +385,52 @@ function edAddVia(v,route=true){
 }
 // order "pass through" points along the trip so the route doesn't zig-zag
 function edSortVias(){
-  const a=ED.l.from,pairs=ED.vias.map((v,i)=>({v,m:ED.viaM[i],d:kmBetween(a,{lat:v[1],lng:v[0]})})).sort((x,y)=>x.d-y.d);
+  const a=ED.A,pairs=ED.vias.map((v,i)=>({v,m:ED.viaM[i],d:kmBetween(a,{lat:v[1],lng:v[0]})})).sort((x,y)=>x.d-y.d);
   ED.vias=pairs.map(p=>p.v);ED.viaM=pairs.map(p=>p.m);ED.viaM.forEach((x,j)=>x.setLabel({text:String(j+1),color:'#fff',fontWeight:'700'}));
 }
 async function edRouteVia(){
   edSortVias();
   $('edHelp').textContent='Chiedo a Google la strada…';
-  const r=await gRoute(ED.l,ED.vias);
-  if(r){edSetPath(r.path);ED.dirty=true;ED.google=!ED.vias.length;ED.gres=r}else $('edHelp').textContent='Google non trova una strada che passi da quei punti: prova a spostarli.';
+  const r=await gRoute(edLeg(),ED.vias);
+  if(r){edSetPath(r.path);ED.dirty=true;ED.google=!ED.vias.length;ED.gres=r;ED.hand=false}
+  else if(!ED.vias.length){const arr=edPathArr();arr[0]=[ED.A.lng,ED.A.lat];arr[arr.length-1]=[ED.B.lng,ED.B.lat];edSetPath(arr);ED.dirty=true;ED.google=false;edInfo();return}else $('edHelp').textContent='Google non trova una strada che passi da quei punti: prova a spostarli.';
   edInfo();
 }
 function edClick(e){
   const p=[+e.latLng.lng().toFixed(6),+e.latLng.lat().toFixed(6)];
   if(ED.mode==='via')edAddVia(p);
-  else if(ED.mode==='draw'){const arr=edPathArr();arr.splice(arr.length-1,0,p);edSetPath(arr);ED.dirty=true;ED.google=false;edInfo()}
+  else if(ED.mode==='draw'){const arr=edPathArr();arr.splice(arr.length-1,0,p);edSetPath(arr);ED.dirty=true;ED.google=false;ED.hand=true;edInfo()}
 }
 $('edVia').onclick=()=>{ED.mode=ED.mode==='via'?null:'via';edInfo()};
-$('edDraw').onclick=()=>{ED.viaM.forEach(m=>m.setMap(null));ED.viaM=[];ED.vias=[];edSetPath([[ED.l.from.lng,ED.l.from.lat],[ED.l.to.lng,ED.l.to.lat]]);ED.mode='draw';ED.dirty=true;ED.google=false;edInfo()};
+$('edDraw').onclick=()=>{ED.viaM.forEach(m=>m.setMap(null));ED.viaM=[];ED.vias=[];edSetPath([[ED.A.lng,ED.A.lat],[ED.B.lng,ED.B.lat]]);ED.mode='draw';ED.dirty=true;ED.google=false;ED.hand=true;edInfo()};
 $('edUndo').onclick=()=>{const prev=ED.hist.pop();if(prev){ED.lock=true;ED.poly.setPath(prev.map(c=>({lat:c[1],lng:c[0]})));ED.lock=false;edWatch();ED.dirty=true;edInfo()}};
-$('edGoogle').onclick=async()=>{ED.viaM.forEach(m=>m.setMap(null));ED.viaM=[];ED.vias=[];ED.mode=null;$('edHelp').textContent='Chiedo a Google il percorso…';const r=await gRoute(ED.l);if(r){edSetPath(r.path);ED.google=true;ED.gres=r;ED.dirty=true}else $('edHelp').textContent='Google non trova un percorso per questa tratta.';edInfo()};
+$('edGoogle').onclick=async()=>{ED.viaM.forEach(m=>m.setMap(null));ED.viaM=[];ED.vias=[];ED.mode=null;$('edHelp').textContent='Chiedo a Google il percorso…';const r=await gRoute(edLeg());if(r){edSetPath(r.path);ED.google=true;ED.gres=r;ED.dirty=true;ED.hand=false}else $('edHelp').textContent='Google non trova un percorso per questa tratta.';edInfo()};
 $('edCancel').onclick=()=>endEdit();
+const sameStop=(x,y)=>x&&y&&(x.name||'')===(y.name||'')&&kmBetween(x,y)<.05;
+function setEnd(x,k,P){x[k]={...x[k],...P};if(hasPath(x)){const p=x.path.slice();if(k==='from')p[0]=[P.lng,P.lat];else p[p.length-1]=[P.lng,P.lat];x.path=p}x.est=est(x.mode,x.from,x.to)}
 $('edSave').onclick=async()=>{
   const l=ED.l,arr=edPathArr();
+  const cl=s=>({name:(s.name||'').trim()||stopName(s),sub:s.sub||'',cc:s.cc||ccOf(s.lat,s.lng)||null,lat:s.lat,lng:s.lng,t:s.t||'p'});
+  const A=cl(ED.A),Bp=cl(ED.B),oldA=l.from,oldB=l.to,all=$('edAll').checked;
   if(ED.google&&ED.gres){Object.assign(l,ED.gres);l.manual=false;l.vias=null;l.pkm=null}
   else{l.path=arr;l.manual=true;l.vias=ED.vias.length?ED.vias:null;l.pkm=Math.round(edLen(arr)*100)/100}
-  await DB.put(l);endEdit();render();
-  $('expMsg').textContent=l.manual?`Percorso salvato: ${fmtKm(l.pkm)} km. “Ricalcola tutti i percorsi” non lo toccherà più.`:'Ripristinato il percorso di Google.';
+  l.from=A;l.to=Bp;l.est=est(l.mode,A,Bp);
+  // the leg before ends where this starts, the leg after starts where this ends
+  const touched=new Set();
+  const moveStop=(old,P)=>{for(const x of legs){if(x===l)continue;
+    const linked=x.trip===l.trip;
+    if(sameStop(x.to,old)&&(all||(linked&&x.i===l.i-1&&P===A))){setEnd(x,'to',P);touched.add(x)}
+    if(sameStop(x.from,old)&&(all||(linked&&x.i===l.i+1&&P===Bp))){setEnd(x,'from',P);touched.add(x)}}};
+  if(!sameStop(A,oldA)||kmBetween(A,oldA)>0)moveStop(oldA,A);
+  if(!sameStop(Bp,oldB)||kmBetween(Bp,oldB)>0)moveStop(oldB,Bp);
+  await DB.put(l);for(const x of touched)await DB.put(x);
+  endEdit();render();
+  let msg=l.manual?`Percorso salvato: ${fmtKm(l.pkm)} km. “Ricalcola tutti i percorsi” non lo toccherà più.`:'Percorso salvato (percorso di Google).';
+  if(touched.size)msg+=` Aggiornate anche ${touched.size} tratte collegate.`;
+  $('expMsg').textContent=msg;
+  // linked legs that follow Google get their route redrawn from the new point
+  if(gReady)for(const x of touched)if(FOLLOW(x.mode)&&!x.manual){const r=await gRoute(x);if(r){Object.assign(x,r);await DB.put(x)}}
+  if(touched.size)render();
 };
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&ED)endEdit()});
 
