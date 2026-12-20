@@ -232,7 +232,7 @@ main{display:grid;grid-template-columns:minmax(0,440px) minmax(0,1fr);gap:32px;p
     <h2>Importa</h2>
     <label for="tlf">Dalla Cronologia di Google (file .json esportato dal telefono)</label>
     <input type="file" id="tlf" accept=".json,application/json">
-    <label for="bkf">Da un backup di questa app o dell'app in Claude</label>
+    <label for="bkf">Da un backup o da un file di correzione</label>
     <input type="file" id="bkf" accept=".json,application/json">
     <div id="tlMsg" class="note" style="margin-top:8px"></div>
     <div class="days" id="tlDays"></div>
@@ -909,7 +909,24 @@ $('tlGo').onclick=async()=>{
 $('bkf').addEventListener('change',async()=>{
   const f=$('bkf').files[0];if(!f)return;
   try{
-    const j=JSON.parse(await f.text());const arr=Array.isArray(j)?j:(j.legs||[]);
+    const j=JSON.parse(await f.text());
+    // correction file: replaces the line of existing legs, keeping your start and end points
+    if(Array.isArray(j.patch)){
+      let n=0;const miss=[];
+      for(const p of j.patch){
+        let l=legs.find(x=>x.id===p.id);
+        if(!l){const c=legs.filter(x=>x.date===p.date&&x.mode===p.mode);l=c.sort((a,b)=>Math.abs(mins(a.dep||'00:00')-mins(p.dep||'00:00'))-Math.abs(mins(b.dep||'00:00')-mins(p.dep||'00:00')))[0]}
+        if(!l){miss.push(p.date+' '+(p.dep||''));continue}
+        const path=[[l.from.lng,l.from.lat],...p.path,[l.to.lng,l.to.lat]];
+        let k=0;for(let i=1;i<path.length;i++)k+=kmBetween({lat:path[i-1][1],lng:path[i-1][0]},{lat:path[i][1],lng:path[i][0]});
+        Object.assign(l,{mode:p.mode||l.mode,line:p.line||l.line||'',path,manual:true,vias:null,pkm:Math.round(k*100)/100});
+        await DB.put(l);n++;
+      }
+      if(n){ensureVisible(j.patch[0].date);render();const t=legs.find(x=>x.id===j.patch[0].id);if(t){hl=t.trip;renderList();draw();fitLegs(legs.filter(x=>x.date===j.patch[0].date))}}
+      $('tlMsg').textContent=`Correzione applicata a ${n} ${n===1?'tratta':'tratte'}.`+(miss.length?` Non ho trovato: ${miss.join(', ')}.`:'');
+      $('bkf').value='';return;
+    }
+    const arr=Array.isArray(j)?j:(j.legs||[]);
     const ok=arr.filter(l=>l&&l.id&&l.date&&l.from&&l.to).map(l=>{const x={...l};
       // backups from the Claude app: timeline km were GPS, paths were snapped or GPS
       if(x.src==='timeline'&&x.gpskm==null&&num(x.km)){x.gpskm=x.km;x.km=null}
