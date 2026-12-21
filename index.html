@@ -82,6 +82,17 @@ h1 span{display:block;font-size:.55em;margin-top:4px}
 #edBar .edb{display:flex;flex-wrap:wrap;gap:6px}
 #edBar button.on{background:var(--ink);color:var(--bg)}
 .lr .pe{min-height:30px;font-size:13px;padding:0 8px;margin-top:4px}
+#anBar{position:absolute;left:8px;right:8px;bottom:24px;z-index:4;background:var(--bg);color:var(--ink);border-radius:14px;padding:10px 12px;box-shadow:0 6px 24px #0006;display:none;max-width:640px;margin:0 auto}
+#anBar .anTop{display:flex;gap:10px;align-items:center}
+#anIco{font-size:28px;line-height:1}
+#anTxt{flex:1;font-size:14px;line-height:1.3}
+#anTxt b{font-size:15px}
+#anBar input[type=range]{width:100%;min-height:28px;padding:0;margin:6px 0;accent-color:var(--pin);border:0}
+#anBar .anCtl{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#anBar select{width:auto;min-height:36px;padding:2px 8px;font-size:14px}
+#anBar .anF{display:flex;gap:6px;align-items:center;margin:0;color:var(--ink);font-weight:400;font-size:14px}
+#anBar .anF input{width:18px;min-height:18px}
+#anClock{margin-left:auto;font-weight:800;font-size:20px;font-variant-numeric:tabular-nums}
 #pickHint{position:absolute;left:12px;top:60px;right:12px;background:var(--pin);color:#fff;font-weight:600;padding:8px 12px;border-radius:8px;display:none;z-index:2;text-align:center}
 .legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;padding:8px 0}
 .legend i{display:inline-block;width:14px;height:4px;border-radius:2px;margin-right:5px;vertical-align:middle}
@@ -173,6 +184,13 @@ main{display:grid;grid-template-columns:minmax(0,440px) minmax(0,1fr);gap:32px;p
 <div class="mapbox" id="box">
   <div id="map"></div>
   <div id="mapMsg">Caricamento della mappa…</div>
+  <div id="anBar">
+    <div class="anTop"><span id="anIco"></span><div id="anTxt"></div><button type="button" class="sm" id="anX" aria-label="Chiudi animazione">✕</button></div>
+    <input type="range" id="anPos" min="0" max="1000" value="0" aria-label="Avanzamento">
+    <div class="anCtl"><button type="button" class="sm" id="anRe" aria-label="Ricomincia">⏮</button><button type="button" class="sm go" id="anPlay">⏸ Pausa</button>
+      <select id="anSp" aria-label="Velocità"><option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+      <label class="anF"><input type="checkbox" id="anFol" checked> Segui</label><span id="anClock"></span></div>
+  </div>
   <div id="pickHint">Tocca la mappa nel punto esatto (ingrandisci quanto vuoi)</div>
   <div id="edBar">
     <div id="edTitle"></div>
@@ -193,7 +211,7 @@ main{display:grid;grid-template-columns:minmax(0,440px) minmax(0,1fr);gap:32px;p
   </div>
 </div>
 <div class="wrap">
-  <div class="mtools"><button class="sm" id="fit">Mostra tutto il periodo</button><button class="sm" id="sat">Mappa: satellite</button></div>
+  <div class="mtools"><button class="sm go" id="anGo">▶ Animazione</button><button class="sm" id="fit">Mostra tutto il periodo</button><button class="sm" id="sat">Mappa: satellite</button></div>
   <div class="legend" id="legend"></div>
 </div>
 
@@ -336,7 +354,7 @@ function draw(){
   for(const d of l.concat(dl.map(x=>({...x,_draft:1})))){
     if(ED&&d.id===ED.l.id)continue;
     const path=hasPath(d)?d.path.map(c=>({lat:c[1],lng:c[0]})):[{lat:d.from.lat,lng:d.from.lng},{lat:d.to.lat,lng:d.to.lng}];
-    const col=M[d.mode]?.col||'#ccc',faint=!d._draft&&dim(d),air=d.mode==='aereo'&&!hasPath(d);
+    const col=M[d.mode]?.col||'#ccc',faint=!d._draft&&(AN?true:dim(d)),air=d.mode==='aereo'&&!hasPath(d);
     const casing=new G.Polyline({path,geodesic:true,strokeColor:'#000',strokeOpacity:faint?.15:.55,strokeWeight:d._draft?8:7,map,zIndex:1,clickable:false});
     const pl=new G.Polyline({path,geodesic:true,strokeColor:col,strokeOpacity:faint?.25:(air?0:1),strokeWeight:d._draft?5:4,map,zIndex:2,
       icons:air?[{icon:{path:'M 0,-1 0,1',strokeOpacity:faint?.25:1,strokeColor:col,scale:3},offset:'0',repeat:'14px'}]:(d._draft?[{icon:{path:'M 0,-1 0,1',strokeOpacity:1,strokeColor:'#fff',scale:2},offset:'0',repeat:'10px'}]:undefined)});
@@ -353,6 +371,73 @@ function draw(){
   }
 }
 $('fit').onclick=()=>{hl=null;dayHl=null;renderList();draw();fitLegs(yearLegs())};
+
+/* ================= animation: replay the day ================= */
+const EMO={treno:'🚆',aereo:'✈️',auto:'🚗',bus:'🚌',tram:'🚋',metro:'🚇',piedi:'🚶',bici:'🚲',nave:'⛴️',taxi:'🚕',altro:'📍'};
+let AN=null;
+function legPts(l){return(hasPath(l)?l.path:[[l.from.lng,l.from.lat],[l.to.lng,l.to.lat]]).map(c=>({lat:c[1],lng:c[0]}))}
+function startAnim(list){
+  if(!map){$('expMsg').textContent='Per l’animazione serve la mappa di Google: inserisci la chiave API.';return}
+  if(ED)endEdit();stopAnim();
+  const ls=[...list].sort((a,b)=>a.date.localeCompare(b.date)||(a.dep||'99').localeCompare(b.dep||'99')||(a.created||0)-(b.created||0)||a.i-b.i);
+  if(!ls.length){$('expMsg').textContent='Nessun viaggio da animare in questo periodo.';return}
+  // each leg gets a share of the film: longer trips last longer, but nothing drags
+  let t=0;const seg=ls.map(l=>{const p=legPts(l);const cum=[0];for(let i=1;i<p.length;i++)cum.push(cum[i-1]+kmBetween(p[i-1],p[i]));
+    const mn=legMin(l)||Math.max(2,legKm(l)*(l.mode==='piedi'?12:2));const dur=Math.min(12,Math.max(2.2,1.6+Math.sqrt(mn)*0.9));
+    const s={l,p,cum,len:cum[cum.length-1]||1e-9,t0:t,dur};t+=dur+0.6;return s});
+  AN={seg,total:t,time:0,play:true,last:null,cur:-1,sp:+$('anSp').value||1};
+  AN.trail=new G.Polyline({map,path:[],strokeColor:'#fff',strokeWeight:7,strokeOpacity:.6,zIndex:20,clickable:false});
+  AN.done=[];
+  AN.mk=new G.Marker({map,position:seg[0].p[0],zIndex:30,label:{text:EMO[seg[0].l.mode]||'📍',fontSize:'22px'},icon:{path:G.SymbolPath.CIRCLE,scale:17,fillColor:'#fff',fillOpacity:1,strokeColor:M[seg[0].l.mode]?.col||'#000',strokeWeight:4}});
+  hl=null;dayHl=null;draw();
+  $('anBar').style.display='block';$('anPlay').textContent='⏸ Pausa';
+  $('box').scrollIntoView({behavior:'smooth',block:'start'});
+  AN.raf=requestAnimationFrame(anTick);
+}
+function stopAnim(){if(!AN)return;cancelAnimationFrame(AN.raf);AN.trail.setMap(null);AN.mk.setMap(null);AN.done.forEach(x=>x.setMap(null));AN=null;$('anBar').style.display='none';draw()}
+function anAt(s,f){
+  // point at fraction f of the leg's length
+  const d=f*s.len;let i=1;while(i<s.cum.length-1&&s.cum[i]<d)i++;
+  const a=s.p[i-1],b=s.p[i]||a,k=s.cum[i]-s.cum[i-1]||1,u=Math.max(0,Math.min(1,(d-s.cum[i-1])/k));
+  return{pos:{lat:a.lat+(b.lat-a.lat)*u,lng:a.lng+(b.lng-a.lng)*u},i}
+}
+function anRender(){
+  const T=AN.time;let k=AN.seg.findIndex(s=>T<s.t0+s.dur+0.6);if(k<0)k=AN.seg.length-1;
+  const s=AN.seg[k],f=Math.max(0,Math.min(1,(T-s.t0)/s.dur));
+  if(k!==AN.cur){
+    // finished legs stay drawn in their colour
+    AN.done.forEach(x=>x.setMap(null));AN.done=AN.seg.slice(0,k).map(o=>new G.Polyline({map,path:o.p,strokeColor:M[o.l.mode]?.col||'#ccc',strokeWeight:5,zIndex:19,clickable:false}));
+    AN.cur=k;AN.mk.setLabel({text:EMO[s.l.mode]||'📍',fontSize:'22px'});
+    AN.mk.setIcon({path:G.SymbolPath.CIRCLE,scale:17,fillColor:'#fff',fillOpacity:1,strokeColor:M[s.l.mode]?.col||'#000',strokeWeight:4});
+    AN.trail.setOptions({strokeColor:M[s.l.mode]?.col||'#fff',strokeOpacity:1});
+    if($('anFol').checked){const b=new G.LatLngBounds();s.p.forEach(p=>b.extend(p));map.fitBounds(b,70)}
+    const l=s.l;
+    $('anIco').textContent=EMO[l.mode]||'📍';
+    $('anTxt').innerHTML=`<b>${esc(M[l.mode]?.name)}${l.line?' '+esc(l.line):''}</b> · ${esc(fmtD(l.date,{weekday:'short',day:'numeric',month:'short'}))}<br>${esc(stopName(l.from))} → ${esc(stopName(l.to))} · ${fmtKm(legKm(l))} km`;
+  }
+  const{pos,i}=anAt(s,f);
+  AN.mk.setPosition(pos);AN.trail.setPath([...s.p.slice(0,i),pos]);
+  if($('anFol').checked&&f>0&&f<1&&!map.getBounds()?.contains(pos))map.panTo(pos);
+  // clock between departure and arrival
+  const a=mins(s.l.dep),b=mins(s.l.arr);let c='';
+  if(a!=null){let m=a;if(b!=null){let d=b-a;if(d<0)d+=1440;m=a+d*f}m=Math.round(m)%1440;c=String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')}
+  $('anClock').textContent=c;
+  $('anPos').value=Math.round(T/AN.total*1000);
+}
+function anTick(ts){
+  if(!AN)return;
+  if(AN.play&&AN.last!=null)AN.time=Math.min(AN.total,AN.time+(ts-AN.last)/1000*AN.sp);
+  AN.last=ts;anRender();
+  if(AN.time>=AN.total&&AN.play){AN.play=false;$('anPlay').textContent='▶ Rivedi'}
+  AN.raf=requestAnimationFrame(anTick);
+}
+$('anGo').onclick=()=>startAnim(yearLegs());
+$('anX').onclick=()=>stopAnim();
+$('anPlay').onclick=()=>{if(!AN)return;if(AN.time>=AN.total){AN.time=0;AN.cur=-1}AN.play=!AN.play;$('anPlay').textContent=AN.play?'⏸ Pausa':'▶ Riprendi'};
+$('anRe').onclick=()=>{if(!AN)return;AN.time=0;AN.cur=-1;AN.play=true;$('anPlay').textContent='⏸ Pausa'};
+$('anSp').onchange=()=>{if(AN)AN.sp=+$('anSp').value};
+$('anPos').addEventListener('input',()=>{if(!AN)return;AN.time=$('anPos').value/1000*AN.total;AN.cur=-1});
+document.addEventListener('keydown',e=>{if(!AN)return;if(e.key==='Escape')stopAnim();else if(e.key===' '&&e.target===document.body){e.preventDefault();$('anPlay').click()}});
 
 /* ================= route editor ================= */
 // Edit one leg's line on the map: drag the dots, tap a dot to remove it, add "pass through here" points
@@ -378,6 +463,7 @@ function edInfo(){
   $('edUndo').disabled=!ED.hist.length;
 }
 function startEdit(id){
+  if(AN)stopAnim();
   const l=legs.find(x=>x.id===id);if(!l)return;
   if(!map){$('expMsg').textContent='Per modificare i percorsi serve la mappa di Google: inserisci la chiave API.';return}
   if(ED)endEdit();
@@ -777,7 +863,7 @@ function renderList(){
   const q=norm($('flt').value.trim());
   const ts=trips(yearLegs()).filter(t=>!q||norm([t.title,...t.legs.flatMap(l=>[l.from.name,l.to.name,l.note,l.line,M[l.mode]?.name])].join(' ')).includes(q));
   const days=d3.groups(ts,t=>t.date).sort((a,b)=>b[0].localeCompare(a[0]));
-  $('list').innerHTML=days.length?days.slice(0,shownDays).map(([d,tt])=>`<div class="day"><h3>${esc(pd(d).toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'}))} <button class="sm" data-day="${esc(d)}">Vedi il giorno sulla mappa</button></h3>${tt.sort((a,b)=>(a.legs[0].dep||'').localeCompare(b.legs[0].dep||'')||a.created-b.created).map(t=>{
+  $('list').innerHTML=days.length?days.slice(0,shownDays).map(([d,tt])=>`<div class="day"><h3>${esc(pd(d).toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'}))}<button class="sm" data-anday="${esc(d)}">▶ Anima il giorno</button> <button class="sm" data-day="${esc(d)}">Vedi il giorno sulla mappa</button></h3>${tt.sort((a,b)=>(a.legs[0].dep||'').localeCompare(b.legs[0].dep||'')||a.created-b.created).map(t=>{
     const km=d3.sum(t.legs,legKm),mn=d3.sum(t.legs,legMin),f=t.legs[0],z=t.legs[t.legs.length-1];
     const span=f.dep&&z.arr?`${f.dep} – ${z.arr}`:'';
     return`<div class="trip${hl===t.id?' on':''}"><h4>${esc(t.title||stopName(f.from)+' → '+stopName(z.to))}</h4>
@@ -788,11 +874,12 @@ function renderList(){
   $('more').style.display=days.length>shownDays?'':'none';
 }
 $('list').addEventListener('click',async e=>{
-  const b=e.target.closest('[data-show],[data-edit],[data-dup],[data-del],[data-day],[data-rr],[data-pe],[data-qe],[data-qx]');if(!b)return;
+  const b=e.target.closest('[data-anday],[data-show],[data-edit],[data-dup],[data-del],[data-day],[data-rr],[data-pe],[data-qe],[data-qx]');if(!b)return;
   if(b.dataset.qe){qe=qe===b.dataset.qe?null:b.dataset.qe;renderList();const f=document.querySelector('.qe input');f&&f.focus();return}
   if(b.dataset.qx){qe=null;renderList();return}
   if(b.dataset.pe){startEdit(b.dataset.pe);return}
   if(b.dataset.rr){if(!gReady)return;b.disabled=true;b.textContent='Calcolo…';const[ok,n]=await rerouteTrip(b.dataset.rr);$('expMsg').textContent=`Percorso ricalcolato: ${ok} tratte su ${n} seguono la linea di Google.`;return}
+  if(b.dataset.anday){startAnim(legs.filter(l=>l.date===b.dataset.anday));return}
   if(b.dataset.day){hl=null;dayHl=b.dataset.day;renderList();draw();fitLegs(legs.filter(l=>l.date===dayHl));$('box').scrollIntoView({behavior:'smooth',block:'start'});return}
   if(b.dataset.show){dayHl=null;hl=b.dataset.show;renderList();draw();fitLegs(legs.filter(l=>l.trip===hl));$('box').scrollIntoView({behavior:'smooth',block:'start'});return}
   if(b.dataset.edit||b.dataset.dup){
