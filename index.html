@@ -177,7 +177,7 @@ dialog::backdrop{background:#0d1c24cc}
 <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore-compat.js"></script>
-<script src="config.js"></script>
+<script src="config.js?v=2"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -242,7 +242,11 @@ $('fUp').addEventListener('submit',async e=>{
   catch(x){m.textContent='Non riesco a controllare il codice, riprova.';return}
   m.textContent='Creo l’account…';
   let cred;
-  try{cred=await FB.auth.createUserWithEmailAndPassword(mail,pw)}catch(x){m.textContent=em(x);return}
+  try{cred=await FB.auth.createUserWithEmailAndPassword(mail,pw)}
+  catch(x){
+    // the account already exists (e.g. an earlier attempt): with the right password, finish inside the app
+    if(x&&x.code==='auth/email-already-in-use'){try{await FB.auth.signInWithEmailAndPassword(mail,pw);location.href='app.html';return}catch(y){}}
+    m.textContent=em(x);return}
   try{
     const uid=cred.user.uid,prof=FB.db.collection('users').doc(uid),data={email:mail,invite:code||'',created:Date.now()};
     try{const b=FB.db.batch();b.set(prof,data);if(code)b.delete(FB.db.collection('invites').doc(code));await b.commit()}

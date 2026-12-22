@@ -305,7 +305,7 @@ main{display:grid;grid-template-columns:minmax(0,440px) minmax(0,1fr);gap:32px;p
 <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore-compat.js"></script>
-<script src="config.js"></script>
+<script src="config.js?v=2"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -1101,7 +1101,12 @@ async function boot(){
     if(!u){location.replace('./#accedi');return}
     try{
       const prof=await FB.db.collection('users').doc(u.uid).get();
-      if(!prof.exists){gateMsg('Questo account non ha un invito valido. <a href="./#iscriviti">Torna alla pagina iniziale</a>.');await FB.auth.signOut();return}
+      if(!prof.exists){
+        const owner=CFG.admin&&u.email?.toLowerCase()===String(CFG.admin).toLowerCase();
+        // the owner never needs a code: create the missing profile
+        if(owner)await FB.db.collection('users').doc(u.uid).set({email:u.email,invite:'',created:Date.now()});
+        else{askInvite(u);return}
+      }
     }catch(e){gateMsg('Non riesco a controllare il tuo account. Controlla la connessione e ricarica.');return}
     UID=u.uid;ME=u.email;ADMIN=!!CFG.admin&&u.email?.toLowerCase()===String(CFG.admin).toLowerCase();
     $('who').textContent=ME;$('acctNote').textContent='Account: '+ME+'. I tuoi viaggi sono salvati nel tuo account e li ritrovi su ogni dispositivo.';
@@ -1111,6 +1116,22 @@ async function boot(){
     if(!LS.get('per')){P=perDefault();savePer()}
     render();fitLegs(yearLegs());offerLocal();
   });
+}
+// account created but not activated (e.g. a sign-up cut short): ask for the invite code here
+function askInvite(u){
+  gateMsg(`<b>Manca un passaggio per attivare l’account ${esc(u.email)}.</b><br>Inserisci il codice invito che hai ricevuto:<br>
+  <input id="gCode" style="max-width:240px;margin:10px 0;text-transform:uppercase" placeholder="es. AB3K-9QXZ" aria-label="Codice invito">
+  <button type="button" class="go sm" id="gGo">Attiva</button> <button type="button" class="sm" id="gOut">Esci</button><div id="gErr" style="color:var(--pin);font-weight:700;margin-top:8px"></div>`);
+  $('gOut').onclick=async()=>{await FB.auth.signOut();location.replace('./')};
+  $('gGo').onclick=async()=>{
+    const code=$('gCode').value.trim().toUpperCase().replace(/\s+/g,'');if(!code){$('gErr').textContent='Scrivi il codice.';return}
+    try{const inv=await FB.db.collection('invites').doc(code).get();if(!inv.exists){$('gErr').textContent='Questo codice non esiste o è già stato usato.';return}
+      const prof=FB.db.collection('users').doc(u.uid),data={email:u.email,invite:code,created:Date.now()};
+      try{const b=FB.db.batch();b.set(prof,data);b.delete(FB.db.collection('invites').doc(code));await b.commit()}
+      catch(x){await prof.set(data);try{await FB.db.collection('invites').doc(code).delete()}catch(y){}}
+      location.reload();
+    }catch(x){$('gErr').textContent='Non riesco ad attivare l’account con questo codice.'}
+  };
 }
 // trips saved in this browser by the old version of the app
 async function offerLocal(){
