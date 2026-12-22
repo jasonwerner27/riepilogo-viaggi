@@ -4,13 +4,13 @@
 // 3) admin: la TUA email: solo tu puoi creare i codici invito
 window.QMS_CONFIG = {
   firebase: {
-    apiKey: "INCOLLA-QUI",
-    authDomain: "INCOLLA-QUI.firebaseapp.com",
-    projectId: "INCOLLA-QUI",
-    storageBucket: "INCOLLA-QUI.appspot.com",
-    messagingSenderId: "INCOLLA-QUI",
-    appId: "INCOLLA-QUI"
+    apiKey: "AIzaSyCtNgPSRZm_ndm6jMQc4WLPNimZ1osB_zw",
+    authDomain: "percorsi-per-giorno.firebaseapp.com",
+    projectId: "percorsi-per-giorno",
+    storageBucket: "percorsi-per-giorno.firebasestorage.app",
+    messagingSenderId: "298788824872",
+    appId: "1:298788824872:web:4c3bd3efbe9910e781121d"
   },
-  mapsKey: "INCOLLA-QUI-LA-CHIAVE-GOOGLE-MAPS",
-  admin: "LA-TUA-EMAIL@esempio.com"
+  mapsKey: "AIzaSyD_aPBxRJP9bQCNxGZ_3d_2J0RV51s0EGU",
+  admin: "wernerjason17@gmail.com"
 };
