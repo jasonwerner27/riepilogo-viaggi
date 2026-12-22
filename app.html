@@ -225,6 +225,7 @@ main{display:grid;grid-template-columns:minmax(0,440px) minmax(0,1fr);gap:32px;p
     <div class="edb">
       <button type="button" class="sm" id="edVia">+ Passa da qui</button>
       <button type="button" class="sm" id="edDraw">Disegna da capo</button>
+      <button type="button" class="sm" id="edClean">🧹 Togli avanti e indietro</button>
       <button type="button" class="sm" id="edUndo">↶ Annulla</button>
       <button type="button" class="sm" id="edGoogle">Percorso di Google</button>
       <button type="button" class="sm" id="edCancel">Esci</button>
@@ -565,6 +566,27 @@ function edClick(e){
 }
 $('edVia').onclick=()=>{ED.mode=ED.mode==='via'?null:'via';edInfo()};
 $('edDraw').onclick=()=>{ED.viaM.forEach(m=>m.setMap(null));ED.viaM=[];ED.vias=[];edSetPath([[ED.A.lng,ED.A.lat],[ED.B.lng,ED.B.lat]]);ED.mode='draw';ED.dirty=true;ED.google=false;ED.hand=true;edInfo()};
+// remove loops and back-and-forth spikes, keeping the road the line follows
+function cleanPath(arr,loopKm){
+  const P=arr.map(c=>({lat:c[1],lng:c[0]}));if(P.length<4)return arr;
+  // 1. loops: if the line comes back near a point it already passed, cut the detour in between
+  let out=[];
+  for(let i=0;i<P.length;i++){
+    out.push(P[i]);
+    for(let j=P.length-1;j>i+1;j--)if(kmBetween(P[i],P[j])<loopKm){i=j-1;break}
+  }
+  // 2. spikes: a point where the line turns back on itself
+  const ang=(a,b,c)=>{const v1=[a.lng-b.lng,(a.lat-b.lat)*1.55],v2=[c.lng-b.lng,(c.lat-b.lat)*1.55];const d=Math.hypot(...v1)*Math.hypot(...v2)||1;return Math.acos(Math.max(-1,Math.min(1,(v1[0]*v2[0]+v1[1]*v2[1])/d)))*180/Math.PI};
+  let ch=true;while(ch&&out.length>2){ch=false;for(let i=1;i<out.length-1;i++){if(ang(out[i-1],out[i],out[i+1])<35){out.splice(i,1);ch=true;break}}}
+  out[0]=P[0];out[out.length-1]=P[P.length-1];
+  return out.map(p=>[p.lng,p.lat]);
+}
+$('edClean').onclick=()=>{
+  const arr=edPathArr(),before=edLen(arr);
+  let c=cleanPath(arr,.06);if(edLen(c)>before*.97)c=cleanPath(c,.15);
+  edSetPath(c);ED.dirty=true;ED.google=false;ED.hand=true;edInfo();
+  $('edHelp').textContent=`Tolti i pezzi che tornavano indietro: da ${fmtKm(before)} a ${fmtKm(edLen(c))} km. Se ha tolto troppo, premi ↶ Annulla.`;
+};
 $('edUndo').onclick=()=>{const prev=ED.hist.pop();if(prev){ED.lock=true;ED.poly.setPath(prev.map(c=>({lat:c[1],lng:c[0]})));ED.lock=false;edWatch();ED.dirty=true;edInfo()}};
 $('edGoogle').onclick=async()=>{ED.viaM.forEach(m=>m.setMap(null));ED.viaM=[];ED.vias=[];ED.mode=null;$('edHelp').textContent='Chiedo a Google il percorso…';const r=await gRoute(edLeg());if(r){edSetPath(r.path);ED.google=true;ED.gres=r;ED.dirty=true;ED.hand=false}else $('edHelp').textContent='Google non trova un percorso per questa tratta.';edInfo()};
 $('edCancel').onclick=()=>endEdit();
