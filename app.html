@@ -36,14 +36,46 @@ a{color:inherit}
 
 nav.top{background:var(--ink);color:var(--bg);padding:calc(8px + env(safe-area-inset-top)) 0 8px}
 nav.top .wrap{display:flex;gap:10px;align-items:center}
-nav.top .brand{font-weight:800;font-size:18px;text-decoration:none;margin-right:auto;color:var(--bg)}
+nav.top .wrap{max-width:none}
+nav.top .brand{white-space:nowrap;font-weight:800;font-size:18px;text-decoration:none;margin-right:auto;color:var(--bg)}
 nav.top #who{font-size:13px;opacity:.8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 nav.top button{background:transparent;color:var(--bg);border-color:color-mix(in srgb,var(--bg) 40%,transparent)}
 #gate{padding:40px 0;font-size:18px}
 body.locked>:not(nav):not(#gate):not(script){display:none!important}
 #invList div{display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px dashed var(--rule);flex-wrap:wrap}
 #invList code{font-size:17px;font-weight:800;color:var(--ink);letter-spacing:.05em}
-header{padding:16px 0 14px}
+/* layout: list on the left, map on the right */
+.shell{display:grid;grid-template-columns:minmax(0,500px) minmax(0,1fr)}
+.side{padding:0 20px 48px;border-right:1px solid var(--rule)}
+.sideTop{position:sticky;top:0;z-index:7;background:var(--bg);padding:12px 0 4px;border-bottom:1px solid var(--rule);margin-bottom:16px}
+.tabs{display:flex;gap:4px;margin-top:6px;overflow-x:auto}
+.tabs button{border:0;border-radius:10px 10px 0 0;background:none;min-height:44px;padding:0 12px;font-weight:700;color:var(--mute);white-space:nowrap;border-bottom:3px solid transparent}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--pin)}
+.status{min-height:0;margin:6px 0 0}
+.status:empty{display:none}
+.tp{display:none}.tp.on{display:block}
+.tp h1{font-size:clamp(28px,4vw,40px);margin-bottom:14px}
+.tp h2{margin-top:22px}
+.mapcol{display:flex;flex-direction:column;min-width:0}
+.mapcol .mapbox{flex:1;height:auto;min-height:420px}
+.mapfoot{padding:6px 14px;border-top:1px solid var(--rule);display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center}
+.mapfoot .mtools,.mapfoot .legend{padding:2px 0}
+@media(min-width:901px){
+  body:not(.locked){height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+  body:not(.locked)>#inv,body:not(.locked)>#localImp{max-height:40vh;overflow:auto;flex:none}
+  .shell{flex:1;min-height:0}
+  .side{overflow-y:auto;min-height:0}
+  .mapcol{min-height:0}
+}
+@media(max-width:900px){.sideTop{position:static}.tabs{position:sticky;top:0;z-index:7;background:var(--bg)}}
+@media(max-width:600px){nav.top #who{display:none}.mapfoot .legend{display:none}.tabs button{padding:0 9px;font-size:15px}.tabs .lg{display:none}}
+@media(min-width:601px){.tabs .sh{display:none}}
+@media(max-width:900px){
+  .shell{display:flex;flex-direction:column}
+  .mapcol{order:-1}
+  .mapcol .mapbox{flex:none;height:48vh;min-height:300px}
+  .side{border:0;padding:0 16px 48px}
+}
 header .wrap{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:end;justify-content:space-between}
 h1{font-size:clamp(32px,6vw,52px)}
 h1 span{color:var(--pin)}
@@ -69,7 +101,7 @@ h1 span{display:block;font-size:.55em;margin-top:4px}
 .stats b{display:block;font-size:30px;font-weight:800;line-height:1}
 .stats small{color:var(--mute);font-size:13px}
 #modes{display:grid;gap:6px;padding:0 0 18px}
-.mbar{display:grid;grid-template-columns:minmax(0,7.5em) minmax(0,1fr) minmax(0,9em);gap:10px;align-items:center;font-size:15px}
+.mbar{display:grid;grid-template-columns:minmax(0,6.5em) minmax(0,1fr) auto;gap:10px;align-items:center;font-size:15px}
 .mbar i{display:block;height:16px;border-radius:4px;min-width:3px}
 .mbar span:last-child{text-align:end;font-weight:700;white-space:nowrap}
 .mbar small{color:var(--mute);font-weight:400}
@@ -143,6 +175,14 @@ main{display:grid;grid-template-columns:minmax(0,440px) minmax(0,1fr);gap:32px;p
 .qe .qr label{margin:0}
 .qe input{min-height:40px}
 @media(max-width:560px){.qe .qr{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.qe .qr span{grid-column:1/-1}}
+.tbtn{align-items:center}
+details.more{position:relative}
+details.more summary{list-style:none;display:inline-flex;align-items:center;min-height:36px;padding:0 10px;border:1px solid var(--rule);border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;background:var(--bg)}
+details.more summary::-webkit-details-marker{display:none}
+details.more .menu{position:absolute;z-index:8;right:0;top:40px;min-width:230px;background:var(--bg);border:1px solid var(--rule);border-radius:12px;box-shadow:0 10px 30px #0003;padding:6px;display:grid}
+details.more .menu a,details.more .menu button{display:block;text-align:left;border:0;background:none;padding:10px 12px;border-radius:8px;font-size:15px;font-weight:600;text-decoration:none;min-height:40px;color:var(--ink)}
+details.more .menu .del{color:var(--pin)}
+details.more .menu a:hover,details.more .menu button:hover{background:var(--card)}
 .tbtn button.on{background:var(--ink);color:var(--bg)}
 .trip h4{margin:0;font-size:18px;font-weight:800;line-height:1.2}
 .trip .sum{font-size:14px;color:var(--mute);margin:2px 0 8px}
@@ -178,11 +218,23 @@ main{display:grid;grid-template-columns:minmax(0,440px) minmax(0,1fr);gap:32px;p
   <b id="localTxt"></b>
   <div class="act"><button type="button" class="go sm" id="localGo">Importa nel mio account</button><button type="button" class="sm" id="localNo">Non ora</button></div>
 </div></div>
-<header>
-  <div class="wrap">
-    <div>
-      <h1>I miei viaggi <span id="yrT"></span></h1>
+<div class="shell">
+<aside class="side" id="side">
+  <div class="sideTop">
+  <div class="per">
+    <div class="seg" role="group" aria-label="Periodo">
+      <button type="button" data-k="all">Sempre</button><button type="button" data-k="year">Anno</button><button type="button" data-k="month">Mese</button><button type="button" data-k="range">Periodo</button><button type="button" data-k="day">Giorno</button>
     </div>
+    <div class="perin" id="perIn"></div>
+  </div>
+    <div class="tabs" role="tablist" aria-label="Sezioni">
+      <button type="button" role="tab" data-tab="sum">Riepilogo</button><button type="button" role="tab" data-tab="diary">Diario</button><button type="button" role="tab" data-tab="add">+ Viaggio</button><button type="button" role="tab" data-tab="more"><span class="lg">Importa ed esporta</span><span class="sh">Importa</span></button>
+    </div>
+    <p class="note status" id="expMsg" aria-live="polite"></p>
+  </div>
+
+  <div class="tp" data-p="sum">
+    <h1>I miei viaggi <span id="yrT"></span></h1>
     <div class="stats">
       <div><b id="sK">0</b><small>km totali</small></div>
       <div><b id="sH">0</b><small>ore in viaggio</small></div>
@@ -190,19 +242,78 @@ main{display:grid;grid-template-columns:minmax(0,440px) minmax(0,1fr);gap:32px;p
       <div><b id="sL">0</b><small>tratte</small></div>
       <div><b id="sN">0</b><small>Paesi</small></div>
     </div>
+    <div id="cal"></div>
+    <h2>Km per mezzo</h2>
+    <div id="modes"></div>
+    <h2 id="bkT">Km per mese</h2>
+    <div class="months" id="months"></div>
   </div>
-</header>
-<div class="wrap">
-  <div class="per">
-    <div class="seg" role="group" aria-label="Periodo">
-      <button type="button" data-k="all">Sempre</button><button type="button" data-k="year">Anno</button><button type="button" data-k="month">Mese</button><button type="button" data-k="range">Periodo</button><button type="button" data-k="day">Giorno</button>
-    </div>
-    <div class="perin" id="perIn"></div>
-  </div>
-  <div id="cal"></div>
-  <div id="modes"></div>
-</div>
 
+  <div class="tp" data-p="diary">
+    <div class="listhead"><h2 style="margin:0">Diario</h2><input id="flt" type="search" placeholder="Cerca nel diario" aria-label="Cerca nel diario"></div>
+    <div id="list"><div class="empty">Caricamento…</div></div>
+    <button id="more" style="display:none">Mostra altri giorni</button>
+  </div>
+
+  <div class="tp" data-p="add">
+  <form class="panel" id="f" novalidate>
+    <h2 id="fT">Nuovo viaggio</h2>
+    <div class="row">
+      <div><label for="date">Data</label><input type="date" id="date"></div>
+      <div><label for="title">Nome (facoltativo)</label><input id="title" placeholder="es. Verso Katowice"></div>
+    </div>
+    <div class="ctry">Elenco locale: <span id="ctryL"></span>
+      <select id="ctryAdd" aria-label="Aggiungi un Paese all'elenco locale"><option value="">+ Paese</option></select>
+    </div>
+    <div class="lb">Partenza</div>
+    <div id="startBox"></div>
+    <div id="legs"></div>
+    <div class="act"><button type="button" id="addLeg">+ Aggiungi tratta</button></div>
+    <div class="tot" id="tot"></div>
+    <div class="act"><button class="go" id="save">Salva viaggio</button><button type="button" id="cancel">Svuota</button></div>
+    <div id="err"></div>
+  </form>
+  <p class="note">La ricerca mostra le stazioni e le città dell'elenco locale e i risultati di Google (in blu). Puoi anche toccare il punto esatto sulla mappa satellitare.</p>
+  </div>
+
+  <div class="tp" data-p="more">
+  <div class="panel" id="imp" style="margin-bottom:28px">
+    <h2>Importa</h2>
+    <label for="tlf">Dalla Cronologia di Google (file .json esportato dal telefono)</label>
+    <input type="file" id="tlf" accept=".json,application/json">
+    <label for="bkf">Da un backup o da un file di correzione</label>
+    <input type="file" id="bkf" accept=".json,application/json">
+    <div id="tlMsg" class="note" style="margin-top:8px"></div>
+    <div class="days" id="tlDays"></div>
+    <div class="act" id="tlAct" style="display:none"><button class="go" id="tlGo">Importa i giorni scelti</button><button type="button" id="tlNo">Annulla</button></div>
+  </div>
+    <h2>Percorsi</h2>
+    <div class="act">
+      <button id="routeAll">Calcola con Google i percorsi mancanti</button>
+      <button id="routeRail">Ricalcola tutti i percorsi</button>
+    </div>
+    <h2 style="margin-top:24px">Esporta</h2>
+    <div class="act">
+      <button id="bk">Scarica backup</button>
+      <button id="kml">Scarica KML</button>
+      <button id="csvB">Scarica CSV</button>
+    </div>
+    <p class="note" id="bkInfo"></p>
+  <div class="panel" style="margin-top:24px">
+    <h2>Impostazioni</h2>
+    <div id="keyBox">
+    <label for="key">Chiave API di Google</label>
+    <input id="key" type="password" autocomplete="off" placeholder="AIza…">
+    <div class="act"><button type="button" class="sm" id="keySave">Salva chiave e ricarica</button></div>
+    <p class="note">La chiave resta solo in questo browser.</p>
+    </div>
+    <p class="note" id="acctNote"></p>
+    <div class="act"><button type="button" class="sm" id="pwB">Cambia password</button></div>
+  </div>
+  </div>
+</aside>
+
+<section class="mapcol">
 <div class="mapbox" id="box">
   <div id="map"></div>
   <div id="mapMsg">Caricamento della mappa…</div>
@@ -233,73 +344,12 @@ main{display:grid;grid-template-columns:minmax(0,440px) minmax(0,1fr);gap:32px;p
     </div>
   </div>
 </div>
-<div class="wrap">
-  <div class="mtools"><button class="sm go" id="anGo">▶ Animazione</button><button class="sm" id="fit">Mostra tutto il periodo</button><button class="sm" id="sat">Mappa: satellite</button></div>
-  <div class="legend" id="legend"></div>
+  <div class="mapfoot">
+    <div class="mtools"><button class="sm go" id="anGo">▶ Animazione</button><button class="sm" id="fit">Tutto il periodo</button><button class="sm" id="sat">Mappa: satellite</button></div>
+    <div class="legend" id="legend"></div>
+  </div>
+</section>
 </div>
-
-<main class="wrap">
-<section>
-  <form class="panel" id="f" novalidate>
-    <h2 id="fT">Nuovo viaggio</h2>
-    <div class="row">
-      <div><label for="date">Data</label><input type="date" id="date"></div>
-      <div><label for="title">Nome (facoltativo)</label><input id="title" placeholder="es. Verso Katowice"></div>
-    </div>
-    <div class="ctry">Elenco locale: <span id="ctryL"></span>
-      <select id="ctryAdd" aria-label="Aggiungi un Paese all'elenco locale"><option value="">+ Paese</option></select>
-    </div>
-    <div class="lb">Partenza</div>
-    <div id="startBox"></div>
-    <div id="legs"></div>
-    <div class="act"><button type="button" id="addLeg">+ Aggiungi tratta</button></div>
-    <div class="tot" id="tot"></div>
-    <div class="act"><button class="go" id="save">Salva viaggio</button><button type="button" id="cancel">Svuota</button></div>
-    <div id="err"></div>
-  </form>
-  <p class="note">La ricerca mostra le stazioni e le città dell'elenco locale e i risultati di Google (in blu). Puoi anche toccare il punto esatto sulla mappa satellitare.</p>
-
-  <div class="panel" style="margin-top:24px">
-    <h2>Impostazioni</h2>
-    <div id="keyBox">
-    <label for="key">Chiave API di Google</label>
-    <input id="key" type="password" autocomplete="off" placeholder="AIza…">
-    <div class="act"><button type="button" class="sm" id="keySave">Salva chiave e ricarica</button></div>
-    <p class="note">La chiave resta solo in questo browser.</p>
-    </div>
-    <p class="note" id="acctNote"></p>
-    <div class="act"><button type="button" class="sm" id="pwB">Cambia password</button></div>
-  </div>
-</section>
-
-<section>
-  <div class="panel" id="imp" style="margin-bottom:28px">
-    <h2>Importa</h2>
-    <label for="tlf">Dalla Cronologia di Google (file .json esportato dal telefono)</label>
-    <input type="file" id="tlf" accept=".json,application/json">
-    <label for="bkf">Da un backup o da un file di correzione</label>
-    <input type="file" id="bkf" accept=".json,application/json">
-    <div id="tlMsg" class="note" style="margin-top:8px"></div>
-    <div class="days" id="tlDays"></div>
-    <div class="act" id="tlAct" style="display:none"><button class="go" id="tlGo">Importa i giorni scelti</button><button type="button" id="tlNo">Annulla</button></div>
-  </div>
-
-  <h2 id="bkT">Km per mese</h2>
-  <div class="months" id="months"></div>
-  <div class="listhead"><h2 style="margin:0">Diario</h2><input id="flt" type="search" placeholder="Cerca nel diario" aria-label="Cerca nel diario"></div>
-  <div id="list"><div class="empty">Caricamento…</div></div>
-  <button id="more" style="display:none">Mostra altri giorni</button>
-  <div class="act">
-    <button id="routeAll">Calcola con Google i percorsi mancanti</button>
-    <button id="routeRail">Ricalcola tutti i percorsi</button>
-    <button id="bk">Scarica backup</button>
-    <button id="kml">Scarica KML</button>
-    <button id="csvB">Scarica CSV</button>
-  </div>
-  <p class="note" id="expMsg"></p>
-  <p class="note" id="bkInfo"></p>
-</section>
-</main>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
@@ -379,7 +429,7 @@ async function initMap(){
   map=new G.Map($('map'),{center:{lat:47,lng:12},zoom:5,mapTypeId:'hybrid',gestureHandling:'greedy',streetViewControl:false,fullscreenControl:true,mapTypeControl:false,clickableIcons:false});
   info=new G.InfoWindow();
   $('mapMsg').style.display='none';gReady=true;
-  map.addListener('click',e=>{if(ED){edClick(e);return}if(pickT==null)return;const t=pickT;setPick(null);setStop(t,{name:'',sub:'',cc:null,lat:+e.latLng.lat().toFixed(6),lng:+e.latLng.lng().toFixed(6),t:'p'});$('f').scrollIntoView({behavior:'smooth',block:'nearest'})});
+  map.addListener('click',e=>{if(ED){edClick(e);return}if(pickT==null)return;const t=pickT;setPick(null);setStop(t,{name:'',sub:'',cc:null,lat:+e.latLng.lat().toFixed(6),lng:+e.latLng.lng().toFixed(6),t:'p'});showTab('add')});
   draw();fitLegs(yearLegs());
 }
 $('sat').onclick=()=>{if(!map)return;satOn=!satOn;map.setMapTypeId(satOn?'hybrid':'roadmap');$('sat').textContent=satOn?'Mappa: satellite':'Mappa: stradale'};
@@ -417,6 +467,18 @@ function draw(){
 }
 $('fit').onclick=()=>{hl=null;dayHl=null;renderList();draw();fitLegs(yearLegs())};
 
+document.addEventListener('click',e=>{document.querySelectorAll('details.more[open]').forEach(d=>{if(!d.contains(e.target)||e.target.closest('.menu a,.menu button:not(.del)'))d.open=false})});
+/* ================= tabs ================= */
+const MOBILE=()=>matchMedia('(max-width:900px)').matches;
+function toMap(){if(MOBILE())$('box').scrollIntoView({behavior:'smooth',block:'start'})}
+function showTab(t){
+  document.querySelectorAll('.tabs [data-tab]').forEach(b=>{const on=b.dataset.tab===t;b.classList.toggle('on',on);b.setAttribute('aria-selected',on)});
+  document.querySelectorAll('.tp').forEach(p=>p.classList.toggle('on',p.dataset.p===t));
+  LS.set('tab',t);
+}
+document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(!b)return;showTab(b.dataset.tab);$('side').scrollTop=0});
+showTab(LS.get('tab')||'sum');
+
 /* ================= animation: replay the day ================= */
 const EMO={treno:'🚆',aereo:'✈️',auto:'🚗',bus:'🚌',tram:'🚋',metro:'🚇',piedi:'🚶',bici:'🚲',nave:'⛴️',taxi:'🚕',altro:'📍'};
 let AN=null;
@@ -436,7 +498,7 @@ function startAnim(list){
   AN.mk=new G.Marker({map,position:seg[0].p[0],zIndex:30,label:{text:EMO[seg[0].l.mode]||'📍',fontSize:'22px'},icon:{path:G.SymbolPath.CIRCLE,scale:17,fillColor:'#fff',fillOpacity:1,strokeColor:M[seg[0].l.mode]?.col||'#000',strokeWeight:4}});
   hl=null;dayHl=null;draw();
   $('anBar').style.display='block';$('anPlay').textContent='⏸ Pausa';
-  $('box').scrollIntoView({behavior:'smooth',block:'start'});
+  toMap();
   AN.raf=requestAnimationFrame(anTick);
 }
 function stopAnim(){if(!AN)return;cancelAnimationFrame(AN.raf);AN.trail.setMap(null);AN.mk.setMap(null);AN.done.forEach(x=>x.setMap(null));AN=null;$('anBar').style.display='none';draw()}
@@ -522,7 +584,7 @@ function startEdit(id){
   $('edNameA').value=ED.A.name||'';$('edNameB').value=ED.B.name||'';$('edAll').checked=false;
   ED.mA=edEnd('A');ED.mB=edEnd('B');
   $('edBar').style.display='block';edInfo();
-  fitLegs([l]);$('box').scrollIntoView({behavior:'smooth',block:'start'});
+  fitLegs([l]);toMap();
 }
 function endEdit(){if(!ED)return;ED.poly.setMap(null);ED.viaM.forEach(m=>m.setMap(null));ED.mA?.setMap(null);ED.mB?.setMap(null);ED=null;$('edBar').style.display='none';draw()}
 // draggable start (A) and end (B)
@@ -751,7 +813,7 @@ async function pickRes(inp,x){
 
 /* ================= trip builder ================= */
 let pickT=null;
-function setPick(t){pickT=t;$('box').classList.toggle('pick',t!=null);$('pickHint').style.display=t!=null?'block':'none';if(t!=null)$('box').scrollIntoView({behavior:'smooth',block:'start'})}
+function setPick(t){pickT=t;$('box').classList.toggle('pick',t!=null);$('pickHint').style.display=t!=null?'block':'none';if(t!=null)toMap()}
 const blank=()=>({id:null,date:today(),title:'',start:null,legs:[{mode:'treno',to:null,dep:'',arr:'',km:'',note:''}]});
 let B=blank();
 function draftLegs(){const out=[];let prev=B.start;for(const l of B.legs){if(prev&&l.to)out.push({mode:l.mode,from:prev,to:l.to,path:l.path});prev=l.to||null}return out}
@@ -831,6 +893,7 @@ $('f').addEventListener('submit',async e=>{
     for(const x of legs.filter(l=>l.trip===trip&&l.i>=docs.length))await DB.del(x.id);
     legs=legs.filter(l=>l.trip!==trip).concat(docs);
     B=blank();B.date=docs[0].date;renderB();ensureVisible(docs[0].date);render();hl=trip;renderList();draw();fitLegs(docs);
+    showTab('diary');$('expMsg').textContent='Viaggio salvato ✓';
     err.style.color='var(--line)';err.textContent='Viaggio salvato ✓';setTimeout(()=>{err.textContent='';err.style.color=''},2500);
   }catch(x){err.style.color='';err.textContent='Non sono riuscito a salvare. Riprova.'}
   $('save').disabled=false;
@@ -936,7 +999,7 @@ function renderList(){
     <div class="sum">${fmtKm(km)} km${span?' · '+esc(span):''}${mn?' · '+fmtH(mn)+' in movimento':''} · ${t.legs.length} ${t.legs.length>1?'tratte':'tratta'}${f.src==='timeline'?' · da Google Timeline':''}</div>
     ${t.legs.map(l=>`<div class="lr"><span class="h">${esc(l.dep||'')}${l.arr?'–'+esc(l.arr):''}</span><span><span class="m" style="color:${M[l.mode]?.col}">${esc(M[l.mode]?.name||l.mode)}${l.line?' '+esc(l.line):''}</span> ${esc(stopName(l.from))} → ${esc(stopName(l.to))}${l.note?`<small>${esc(l.note)}</small>`:''}${l.manual?`<small>✏️ percorso modificato a mano</small>`:ALLOWED[l.mode]&&!num(l.gkm)?`<small>⚠ percorso non trovato da Google: linea dritta</small>`:''}${l.mode!=='aereo'?`<button class="sm pe" data-pe="${esc(l.id)}">✏️ Modifica percorso</button>`:''}</span><span class="k">${num(l.km)||num(l.gkm)||num(l.gpskm)||(l.manual&&num(l.pkm))?'':'~'}${fmtKm(legKm(l))} km</span></div>`).join('')}
     ${qe===t.id?qeHTML(t):''}
-    <div class="tbtn"><button class="sm${qe===t.id?' on':''}" data-qe="${esc(t.id)}">🕒 Data e orari</button><button class="sm" data-show="${esc(t.id)}">Vedi sulla mappa</button><a class="sm" href="${esc(gmaps(t))}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;min-height:36px;padding:0 10px;border:1px solid var(--rule);border-radius:10px;font-size:14px;font-weight:600;text-decoration:none">Apri in Google Maps</a><button class="sm" data-rr="${esc(t.id)}">Ricalcola percorso</button><button class="sm" data-edit="${esc(t.id)}">Modifica</button><button class="sm" data-dup="${esc(t.id)}">Ripeti</button><button class="sm del" data-del="${esc(t.id)}">Elimina</button></div></div>`}).join('')}</div>`).join(''):`<div class="empty">${q?'Nessun risultato.':'Nessun viaggio in questo periodo ('+esc(perLabel())+').'}</div>`;
+    <div class="tbtn"><button class="sm" data-show="${esc(t.id)}">Vedi sulla mappa</button><button class="sm${qe===t.id?' on':''}" data-qe="${esc(t.id)}">🕒 Data e orari</button><button class="sm" data-edit="${esc(t.id)}">Modifica</button><details class="more"><summary class="sm">Altro ▾</summary><div class="menu"><a href="${esc(gmaps(t))}" target="_blank" rel="noopener">Apri in Google Maps</a><button type="button" data-rr="${esc(t.id)}">Ricalcola percorso</button><button type="button" data-dup="${esc(t.id)}">Ripeti (copia per un altro giorno)</button><button type="button" class="del" data-del="${esc(t.id)}">Elimina viaggio</button></div></details></div></div>`}).join('')}</div>`).join(''):`<div class="empty">${q?'Nessun risultato.':'Nessun viaggio in questo periodo ('+esc(perLabel())+').'}</div>`;
   $('more').style.display=days.length>shownDays?'':'none';
 }
 $('list').addEventListener('click',async e=>{
@@ -946,12 +1009,12 @@ $('list').addEventListener('click',async e=>{
   if(b.dataset.pe){startEdit(b.dataset.pe);return}
   if(b.dataset.rr){if(!gReady)return;b.disabled=true;b.textContent='Calcolo…';const[ok,n]=await rerouteTrip(b.dataset.rr);$('expMsg').textContent=`Percorso ricalcolato: ${ok} tratte su ${n} seguono la linea di Google.`;return}
   if(b.dataset.anday){startAnim(legs.filter(l=>l.date===b.dataset.anday));return}
-  if(b.dataset.day){hl=null;dayHl=b.dataset.day;renderList();draw();fitLegs(legs.filter(l=>l.date===dayHl));$('box').scrollIntoView({behavior:'smooth',block:'start'});return}
-  if(b.dataset.show){dayHl=null;hl=b.dataset.show;renderList();draw();fitLegs(legs.filter(l=>l.trip===hl));$('box').scrollIntoView({behavior:'smooth',block:'start'});return}
+  if(b.dataset.day){hl=null;dayHl=b.dataset.day;renderList();draw();fitLegs(legs.filter(l=>l.date===dayHl));toMap();return}
+  if(b.dataset.show){dayHl=null;hl=b.dataset.show;renderList();draw();fitLegs(legs.filter(l=>l.trip===hl));toMap();return}
   if(b.dataset.edit||b.dataset.dup){
     const ed=!!b.dataset.edit,ls=legs.filter(l=>l.trip===(b.dataset.edit||b.dataset.dup)).sort((a,c)=>a.i-c.i);
     B={id:ed?b.dataset.edit:null,created:ed?ls[0].created:null,src:ed?ls[0].src:null,date:ed?ls[0].date:today(),title:ls[0].title||'',start:{...ls[0].from},legs:ls.map(l=>({mode:l.mode,to:{...l.to},dep:ed?l.dep:'',arr:ed?l.arr:'',km:l.km??'',note:ed?l.note:'',path:l.path||null,gkm:l.gkm??null,line:l.line||'',gps:ed?l.gps||null:null,gpskm:ed?l.gpskm??null:null,manual:!!l.manual,vias:l.vias||null,pkm:l.pkm??null}))};
-    renderB();$('f').scrollIntoView({behavior:'smooth'});return;
+    renderB();showTab('add');$('side').scrollTop=0;window.scrollTo&&matchMedia('(max-width:900px)').matches&&$('side').scrollIntoView({behavior:'smooth'});return;
   }
   if(b.dataset.del){
     if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Sicuro?';setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent='Elimina'}},3000);return}
